@@ -2544,8 +2544,8 @@ if "MilaIconOrb(" not in tab_selection:
 profile_editor_start = source.index("private fun ProfileEditorSheet")
 profile_editor_end = source.index("@Composable", profile_editor_start + 1)
 profile_editor = source[profile_editor_start:profile_editor_end]
-if profile_editor.count("ProfileEditorPickerPill(") != 4 or "MilaProfileOrbPreference(" not in profile_editor:
-    raise SystemExit("Create Profile must keep four compact selector pills and its reusable icon-orb preference.")
+if profile_editor.count("ProfileEditorPickerPill(") != 3 or "MilaProfileOrbPreference(" not in profile_editor:
+    raise SystemExit("Create Profile must keep three compact selector pills and its reusable icon-orb preference.")
 if (
     "profileDraftIconOrbEnabled" not in profile_editor
     or "ProfileIconMark(" not in profile_editor
@@ -2568,14 +2568,15 @@ pause_block = source[pause_start:pause_end]
 pause_code = "\\n".join(line.split("//", 1)[0] for line in pause_block.splitlines())
 if ".onPause(" in pause_code or ".pauseTimers(" in pause_code:
     raise SystemExit("Activity backgrounding must not suspend retained tabs or the process-wide WebView timer scheduler.")
-if "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)" not in source:
-    raise SystemExit("The selected renderer must stay bound while hidden renderers may be deprioritized under memory pressure.")
 host_start = source.index("fun bindWebViewHost(")
 host_end = source.index("fun refreshActiveWebViewAfterOverlay(", host_start)
 host_block = source[host_start:host_end]
-if "val eligibleTabs = openTabs.filter" not in host_block or "obtainWebView(tab.id)" not in host_block:
-    raise SystemExit("The stable WebView host must materialize every open tab across all regular profiles.")
-print("Background tab lifecycle keeps retained WebViews running and renderer-bound.")
+if (
+    "shouldDetachInactiveWebViewFromHost(tabId, resolvedSelectedId)" not in host_block
+    or "obtainWebView(tab.id)" not in host_block
+):
+    raise SystemExit("The stable WebView host must attach only the selected tab and retain the rest detached.")
+print("Background tab lifecycle keeps retained WebViews detached without destroying their documents.")
 PY
 python3 - app/src/main/AndroidManifest.xml <<'PY'
 import sys
@@ -2776,8 +2777,42 @@ tap_node "$OUT/tabs-group-switcher-selected.xml" desc-prefix "Tabs, "
 wait_for_ui_text "Profiles" "tabs-after-group-switcher"
 dump_ui "/data/local/tmp/mila-tabs-after-group-switcher.xml" "$OUT/tabs-after-group-switcher.xml"
 
-# Group management must allow deleting a named group without closing its tabs.
+# Group options open the customize dialog with 25 group icons, and deleting
+# a named group must not close its tabs.
 tap_node "$OUT/tabs-after-group-switcher.xml" desc "Options for QA Group tab group"
+wait_for_ui_text "Choose an icon for this tab group." "tabs-group-icon-picker"
+dump_ui "/data/local/tmp/mila-tabs-group-icon-picker.xml" "$OUT/tabs-group-icon-picker.xml"
+for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home folder bookmark tabs web download; do
+  grep -Fq "content-desc=\"$glyph group icon\"" "$OUT/tabs-group-icon-picker.xml" || {
+    echo "The tab group icon picker is missing the $glyph glyph."
+    exit 1
+  }
+done
+python3 - "$OUT/tabs-group-icon-picker.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+nodes = [node for node in root.iter("node")
+         if node.attrib.get("content-desc", "").endswith(" group icon")]
+if len(nodes) != 25:
+    raise SystemExit(f"Expected 25 distinct group icon targets, found {len(nodes)}.")
+rows = {}
+for node in nodes:
+    bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
+    if len(bounds) != 4:
+        raise SystemExit("A group icon has invalid accessibility bounds.")
+    rows.setdefault(bounds[1], []).append(bounds)
+row_sizes = sorted(len(row) for row in rows.values())
+if row_sizes != [5, 5, 5, 5, 5]:
+    raise SystemExit(f"Group icons must fill five complete rows of five: {row_sizes}")
+print("The 25 group icons form five complete rows of five.")
+PY
+adb shell screencap -p /sdcard/mila-tabs-group-icon-picker.png
+adb pull /sdcard/mila-tabs-group-icon-picker.png "$OUT/tabs-group-icon-picker.png" >/dev/null
+assert_not_black_screen "$OUT/tabs-group-icon-picker.png" "Tab group icon picker"
+tap_node "$OUT/tabs-group-icon-picker.xml" text "Done"
+sleep 0.4
+dump_ui "/data/local/tmp/mila-tabs-after-group-icon-picker.xml" "$OUT/tabs-after-group-icon-picker.xml"
+tap_node "$OUT/tabs-after-group-icon-picker.xml" desc "Options for QA Group tab group"
 wait_for_ui_text "Delete group" "tabs-group-delete-menu"
 dump_ui "/data/local/tmp/mila-tabs-group-delete-menu.xml" "$OUT/tabs-group-delete-menu.xml"
 grep -Fq 'text="Delete group"' "$OUT/tabs-group-delete-menu.xml" || {
@@ -2789,6 +2824,9 @@ adb shell screencap -p /sdcard/mila-tabs-group-delete-menu.png
 adb pull /sdcard/mila-tabs-group-delete-menu.png "$OUT/tabs-group-delete-menu.png" >/dev/null
 assert_not_black_screen "$OUT/tabs-group-delete-menu.png" "Tab group delete menu"
 tap_node "$OUT/tabs-group-delete-menu.xml" text "Delete group"
+wait_for_ui_text "Delete tab group?" "tabs-group-delete-confirm"
+dump_ui "/data/local/tmp/mila-tabs-group-delete-confirm.xml" "$OUT/tabs-group-delete-confirm.xml"
+tap_node "$OUT/tabs-group-delete-confirm.xml" text "Delete group"
 sleep 0.6
 dump_ui "/data/local/tmp/mila-tabs-group-deleted.xml" "$OUT/tabs-group-deleted.xml"
 if grep -Fq 'QA Group' "$OUT/tabs-group-deleted.xml"; then
@@ -2820,37 +2858,7 @@ for glyph in person work school shopping travel media code secure games reading 
     exit 1
   }
 done
-tap_node "$OUT/profile-icons-expanded.xml" desc "Expand Group icon"
-wait_for_ui_text "Choose group icon" "profile-group-icons-grid"
-dump_ui "/data/local/tmp/mila-profile-group-icons-expanded.xml" "$OUT/profile-group-icons-expanded.xml"
-adb shell screencap -p /sdcard/mila-profile-group-icons-expanded.png
-adb pull /sdcard/mila-profile-group-icons-expanded.png "$OUT/profile-group-icons-expanded.png" >/dev/null
-assert_not_black_screen "$OUT/profile-group-icons-expanded.png" "Profile editor group-icon picker"
-for glyph in person work school shopping travel media code secure games reading fitness food pets photos business science world favorite car home folder bookmark tabs web download; do
-  grep -Fq "content-desc=\"$glyph group icon\"" "$OUT/profile-group-icons-expanded.xml" || {
-    echo "The profile group-icon picker is missing the $glyph glyph."
-    exit 1
-  }
-done
-python3 - "$OUT/profile-group-icons-expanded.xml" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-nodes = [node for node in root.iter("node")
-         if node.attrib.get("content-desc", "").endswith(" group icon")]
-if len(nodes) != 25:
-    raise SystemExit(f"Expected 25 distinct group icon targets, found {len(nodes)}.")
-rows = {}
-for node in nodes:
-    bounds = list(map(int, re.findall(r"-?\d+", node.attrib.get("bounds", ""))))
-    if len(bounds) != 4:
-        raise SystemExit("A group icon has invalid accessibility bounds.")
-    rows.setdefault(bounds[1], []).append(bounds)
-row_sizes = sorted(len(row) for row in rows.values())
-if row_sizes != [5, 5, 5, 5, 5]:
-    raise SystemExit(f"Group icons must fill five complete rows of five: {row_sizes}")
-print("The 25 group icons form five complete rows of five.")
-PY
-tap_node "$OUT/profile-group-icons-expanded.xml" desc "Cancel profile editing"
+tap_node "$OUT/profile-icons-expanded.xml" desc "Cancel profile editing"
 wait_for_ui_text "Profiles" "tabs-after-profile-editor-cancel"
 dump_ui "/data/local/tmp/mila-tabs-after-profile-editor.xml" "$OUT/tabs-after-profile-editor.xml"
 grep -Fq 'content-desc="Edit profile"' "$OUT/browser-tools-sheet-profile-menu.xml"
