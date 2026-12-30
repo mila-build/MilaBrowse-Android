@@ -2479,7 +2479,7 @@ for action in "Select multiple tabs" "Show recently closed tabs" "Edit profile" 
   }
 done
 grep -Fq 'content-desc="Search tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"
-if grep -Fq 'text="Search tabs"' "$OUT/browser-tools-sheet-profile-menu.xml"; then
+if grep -Fq 'Search tabs and websites' "$OUT/browser-tools-sheet-profile-menu.xml"; then
   echo "Tabs search field is visible before the magnifier is tapped."
   exit 1
 fi
@@ -2497,9 +2497,9 @@ if grep -Fq 'Search or type URL' "$OUT/browser-tools-sheet-profile-menu.xml"; th
   exit 1
 fi
 tap_node "$OUT/browser-tools-sheet-profile-menu.xml" desc "Search tabs"
-wait_for_ui_text "Search tabs" "tabs-search-expanded"
+wait_for_ui_text "Search tabs and websites" "tabs-search-expanded"
 dump_ui "/data/local/tmp/mila-tabs-search-expanded.xml" "$OUT/tabs-search-expanded.xml"
-grep -Fq 'text="Search tabs"' "$OUT/tabs-search-expanded.xml" || {
+grep -Fq 'Search tabs and websites' "$OUT/tabs-search-expanded.xml" || {
   echo "Tapping the Profiles magnifier did not reveal its search field."
   exit 1
 }
@@ -2509,7 +2509,7 @@ assert_not_black_screen "$OUT/tabs-search-content.png" "Profiles tab search cont
 tap_node "$OUT/tabs-search-expanded.xml" desc "Close tab search"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-tabs-search-collapsed.xml" "$OUT/tabs-search-collapsed.xml"
-if grep -Fq 'text="Search tabs"' "$OUT/tabs-search-collapsed.xml"; then
+if grep -Fq 'Search tabs and websites' "$OUT/tabs-search-collapsed.xml"; then
   echo "Closing Profiles search left the search field permanently visible."
   exit 1
 fi
