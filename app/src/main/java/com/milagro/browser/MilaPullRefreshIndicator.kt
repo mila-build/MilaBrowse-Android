@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -175,6 +176,7 @@ internal fun MilaPullRefreshMorphIndicator(
     accent: Color,
     surface: Color,
     modifier: Modifier = Modifier
+    val density = LocalDensity.current
 ) {
     Box(
         modifier = modifier
@@ -199,7 +201,7 @@ internal fun MilaPullRefreshMorphIndicator(
             .size(MilaTokens.Space.dp40)
             .graphicsLayer {
                 val progress = if (isRefreshing) 1f else state.distanceFraction.coerceIn(0f, 1.15f)
-                translationY = milaPullRefreshIndicatorOffsetDp(progress) * density
+                translationY = milaPullRefreshIndicatorOffsetDp(progress) * density.value
                 alpha = if (isRefreshing) 1f else (progress * 2.5f).coerceIn(0f, 1f)
             }
 
