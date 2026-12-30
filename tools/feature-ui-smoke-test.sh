@@ -479,18 +479,7 @@ assert state["documents"] and state["documents"][-1] == initial_document, (
 assert len(state["pings"]) > int(previous_pings) + 1, "WebView heartbeat stopped behind Profile More tools"
 PY
 snapshot_state profile-tools-open
-echo "[6/8] Verify the anchored link long-press menu stays compact"
-dump_ui context-link-target
-CONTEXT_LINK_POINT="$(node_bounds "$OUT/context-link-target.xml" text_exact "Long press target link")"
-read -r CONTEXT_LINK_X CONTEXT_LINK_Y <<< "$CONTEXT_LINK_POINT"
-adb shell input swipe "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" 1100
-wait_for_text "New tab" page-context-menu-open 12
-wait_for_text "Copy link" page-context-menu-open 5
-capture_new_screen "page-context-menu-compact.png"
-adb shell input keyevent 4
-wait_for_text "Long press target link" context-menu-dismissed 10
-
-echo "[7/9] Round-trip a named profile without reloading Personal's page"
+echo "[6/9] Round-trip a named profile without reloading Personal's page"
 tap_desc "Back to profiles" profiles-before-switch
 wait_for_text "Profiles" profiles-before-switch 15
 dump_ui profile-switch-availability
@@ -550,7 +539,7 @@ else
 fi
 snapshot_state profile-switch
 
-echo "[7/8] Create a blank tab, then restore the live page tab"
+echo "[8/9] Create a blank tab, then restore the live page tab"
 tap_desc "New tab" create-second-tab
 wait_for_text "Tabs, 2 open" second-tab-home 20
 tap_desc "Tabs, 2 open" reopen-tab-grid
@@ -558,6 +547,17 @@ wait_for_text "Profiles" tab-grid-open 15
 capture_new_screen "tabs-preview-grid-updated.png"
 tap_desc "Preview of Mila Fixture Page" select-original-page
 sleep 4
+echo "[6/8] Verify the anchored link long-press menu stays compact"
+dump_ui context-link-target
+CONTEXT_LINK_POINT="$(node_bounds "$OUT/context-link-target.xml" text_exact "Long press target link")"
+read -r CONTEXT_LINK_X CONTEXT_LINK_Y <<< "$CONTEXT_LINK_POINT"
+adb shell input swipe "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" 1100
+wait_for_text "New tab" page-context-menu-open 12
+wait_for_text "Copy link" page-context-menu-open 5
+capture_new_screen "page-context-menu-compact.png"
+adb shell input keyevent 4
+wait_for_text "Long press target link" context-menu-dismissed 10
+
 FINAL_STATE="$(state_json)"
 python3 - "$INITIAL_DOCUMENT" "$TOOLS_PINGS" "$FINAL_STATE" <<'PY'
 import json, sys
@@ -589,7 +589,7 @@ tap_desc "Interface density, current value" settings-density-open
 wait_for_text "Spacious" settings-density-options 10
 capture_new_screen "settings-density-options-updated.png"
 
-echo "[8/8] Check fatal exceptions and record results"
+echo "[9/9] Check fatal exceptions and record results"
 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A5 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then
   echo "Mila Browse crashed during the retention test."
@@ -605,6 +605,7 @@ fi
   echo "- Downward pull-to-refresh: passed; the Material 3 Expressive midpoint screenshot was captured and exactly one reload committed."
   echo "- Profiles More tools: passed; original document continued sending heartbeats."
   echo "- Named profile switch and return: $PROFILE_SWITCH_OUTCOME"
+  echo "- Compact long-press link menu: passed; page-context-menu-compact.png captured on the restored WebView."
   echo "- New tab creation and returning to existing tab: passed."
   echo "- Existing page document ID: $INITIAL_DOCUMENT"
   echo "- Original page load count: $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["page_loads"])' "$OUT/server-state-final.json")"
