@@ -216,7 +216,7 @@ internal object MilaTokens {
         val elevation = MilaTokens.Space.dp4
     }
     object ContextMenu {
-        val maxWidth = MilaTokens.Space.dp260
+        val maxWidth = MilaTokens.Space.dp240
         val safeInset = MilaTokens.Space.dp8
         val anchorGap = MilaTokens.Space.dp8
         val contentInset = MilaTokens.Space.dp8
@@ -306,6 +306,7 @@ internal object MilaTokens {
     val dp160 = 160.dp
     val dp190 = 190.dp
     val dp220 = 220.dp
+    val dp240 = 240.dp
     val dp260 = 260.dp
     val dp280 = 280.dp
     val dp320 = 320.dp
