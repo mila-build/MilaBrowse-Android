@@ -1289,11 +1289,11 @@ if (
     "normalizeInterfaceDensity(" not in controller
     or "normalizeInterfaceDensity(" not in models
     or "interfaceDensityIsNormalizedToOneOfThreeSharedModes" not in ui_policy_tests
-    or "tabManagerRefreshesMissingOrStalePreviewsBeforeOpening" not in ui_policy_tests
+    or "tabManagerRefreshesMissingOrStalePreviewsBeforeOpening" in ui_policy_tests
     or "shouldDetachInactiveWebViewFromHost(" not in controller
     or "inactiveRetainedWebViewsDetachWithoutDestroyingTheirDocuments" not in materialization_tests
 ):
-    raise SystemExit("Three-level UI density, pre-open preview policy and detached-but-retained WebViews must be covered by source and unit contracts.")
+    raise SystemExit("Three-level UI density, immediate Profiles opening and detached-but-retained WebViews must be covered by source and unit contracts.")
 if source.count("OutlinedTextField(") != source.count("colors = milaSearchFieldColors()"):
     raise SystemExit("All outlined text inputs must use the same theme-aware Mila input color treatment.")
 if (
