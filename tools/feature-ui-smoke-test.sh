@@ -196,6 +196,25 @@ for node in root.iter("node"):
 raise SystemExit(1)
 PY
 }
+webview_fixture_link_point() {
+  local file="$1"
+  python3 - "$file" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+for node in root.iter("node"):
+    if node.attrib.get("class") != "android.webkit.WebView":
+        continue
+    match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+    if not match:
+        continue
+    left, top, right, bottom = map(int, match.groups())
+    width, height = right - left, bottom - top
+    # The deterministic fixture places its anchor at x=38%, y=57% of the WebView.
+    print(left + int(width * 0.38), top + int(height * 0.57))
+    raise SystemExit(0)
+raise SystemExit("Could not find the live WebView bounds in the UI hierarchy.")
+PY
+}
 node_dimensions() {
   local file="$1" description="$2"
   python3 - "$file" "$description" <<'PY'
@@ -322,7 +341,7 @@ snapshot_state initial
 
 echo "[3b/7] Open a real link context menu and capture its compact layout"
 dump_ui context-menu-link-target
-CONTEXT_LINK_POINT="$(node_bounds "$OUT/context-menu-link-target.xml" text_exact "Long press target link")"
+CONTEXT_LINK_POINT="$(webview_fixture_link_point "$OUT/context-menu-link-target.xml")"
 read -r CONTEXT_LINK_X CONTEXT_LINK_Y <<< "$CONTEXT_LINK_POINT"
 adb shell input swipe "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" 1100
 wait_for_text "Background" page-context-menu-open 12
@@ -587,7 +606,7 @@ tap_desc "Preview of Mila Fixture Page" select-original-page
 sleep 4
 echo "[6/8] Verify the anchored link long-press menu stays compact"
 dump_ui context-link-target
-CONTEXT_LINK_POINT="$(node_bounds "$OUT/context-link-target.xml" text_exact "Long press target link")"
+CONTEXT_LINK_POINT="$(webview_fixture_link_point "$OUT/context-link-target.xml")"
 read -r CONTEXT_LINK_X CONTEXT_LINK_Y <<< "$CONTEXT_LINK_POINT"
 adb shell input swipe "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" 1100
 wait_for_text "New tab" page-context-menu-open 12
