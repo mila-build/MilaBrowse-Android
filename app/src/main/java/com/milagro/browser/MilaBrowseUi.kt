@@ -966,11 +966,11 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         .zIndex(10f)
                         .onGloballyPositioned { overlayOrigin = it.positionInWindow() }
                 ) {
-                    val safeInset = MilaTokens.Space.dp8
-                    val anchorGap = MilaTokens.Space.dp12
+                    val safeInset = MilaTokens.Layout.ContextMenu.safeInset
+                    val anchorGap = MilaTokens.Layout.ContextMenu.anchorGap
                     val availablePopupWidth = (maxWidth - safeInset * 2).coerceAtLeast(MilaTokens.Space.dp1)
                     val availablePopupHeight = (maxHeight - safeInset * 2).coerceAtLeast(MilaTokens.Space.dp1)
-                    val popupWidth = minOf(MilaTokens.Space.dp320, availablePopupWidth)
+                    val popupWidth = minOf(MilaTokens.Layout.ContextMenu.maxWidth, availablePopupWidth)
                     val popupWidthPx = with(density) { popupWidth.roundToPx() }
                     val safeInsetPx = with(density) { safeInset.roundToPx() }
                     val anchorGapPx = with(density) { anchorGap.roundToPx() }
@@ -1030,10 +1030,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                                 .alpha(if (hasMeasuredPopup) 1f else 0f)
                                 .onGloballyPositioned { measuredPopupHeight = it.size.height }
                                 .zIndex(1f),
-                            shape = milaCorner(MilaTokens.Space.dp18),
+                            shape = milaCorner(MilaTokens.Layout.ContextMenu.cornerRadius),
                             color = overlayScheme.surface,
-                            shadowElevation = MilaTokens.Space.dp14,
-                            border = androidx.compose.foundation.BorderStroke(MilaTokens.Space.dp1, overlayScheme.outlineVariant)
+                            shadowElevation = MilaTokens.Layout.ContextMenu.elevation,
+                            border = androidx.compose.foundation.BorderStroke(
+                                MilaTokens.Layout.ContextMenu.outlineWidth,
+                                overlayScheme.outlineVariant
+                            )
                         ) {
                             Box(Modifier.heightIn(max = maxPopupHeight).verticalScroll(rememberScrollState())) {
                                 MaterialTheme(
@@ -7478,6 +7481,7 @@ private fun SharedSheetContent(
 @Composable
 private fun PageContextMenuSheet(controller: BrowserController) {
     val context = controller.pageContextMenu
+    val profileAccent = LocalMilaProfileAccent.current
     var expandedGroup by rememberSaveable(context?.contextId) {
         mutableStateOf(
             when {
@@ -7497,68 +7501,79 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         if (context.hasVideo) add("Video")
         if (context.hasImage) add("Image")
     }
+    val previewTarget = when (expandedGroup) {
+        "Link" -> context.linkUrl ?: context.imageUrl
+        "Video" -> context.videoUrl
+        "Image" -> context.imageUrl
+        else -> context.linkUrl ?: context.videoUrl ?: context.imageUrl
+    }
+    val previewHost = previewTarget?.let { runCatching { Uri.parse(it).host }.getOrNull() }
+        ?.takeIf { it.isNotBlank() }
+        ?: "Selected item"
+
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = MilaTokens.Space.dp16).padding(bottom = MilaTokens.Space.dp18),
-        verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp10)
+        Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = MilaTokens.Layout.ContextMenu.contentInset,
+                vertical = MilaTokens.Layout.ContextMenu.contentInset
+            ),
+        verticalArrangement = Arrangement.spacedBy(MilaTokens.Layout.ContextMenu.contentGap)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Open item", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = MilaTokens.Type.headline)
-            IconButton(onClick = controller::dismissPageContextMenu) {
-                Icon(Icons.Default.Check, contentDescription = "Done")
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            groups.forEach { group ->
-                val icon = when (group) {
-                    "Link" -> Icons.Default.Link
-                    "Video" -> Icons.Default.PlayArrow
-                    else -> Icons.Default.Image
-                }
-                FilterChip(
-                    selected = expandedGroup == group,
-                    onClick = { expandedGroup = if (expandedGroup == group) "" else group },
-                    leadingIcon = {
-                        MilaIconOrb(icon, tint = MaterialTheme.colorScheme.primary, size = MilaTokens.Space.dp22, iconSize = MilaTokens.Space.dp12)
-                    },
-                    label = { Text(group, fontSize = MilaTokens.Type.bodySmall) }
-                )
-            }
-        }
-        val previewTarget = when (expandedGroup) {
-            "Link" -> context.linkUrl ?: context.imageUrl
-            "Video" -> context.videoUrl
-            "Image" -> context.imageUrl
-            else -> context.linkUrl ?: context.videoUrl ?: context.imageUrl
-        }
-        if (!previewTarget.isNullOrBlank()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = milaCorner(MilaTokens.Space.dp12)
+        if (groups.size > 1) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.ContextMenu.categoryGap),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.padding(horizontal = MilaTokens.Space.dp11, vertical = MilaTokens.Space.dp8)) {
-                    Text(
-                        context.linkLabel?.takeIf { it.isNotBlank() }
-                            ?: Uri.parse(previewTarget).host.orEmpty().ifBlank { "Selected page item" },
-                        fontSize = MilaTokens.Type.label,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        previewTarget,
-                        fontSize = MilaTokens.Type.caption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                groups.forEach { group ->
+                    val icon = when (group) {
+                        "Link" -> Icons.Default.Link
+                        "Video" -> Icons.Default.PlayArrow
+                        else -> Icons.Default.Image
+                    }
+                    MilaPillAction(
+                        label = group,
+                        accent = profileAccent,
+                        selected = expandedGroup == group,
+                        modifier = Modifier.weight(1f),
+                        height = MilaTokens.Layout.ContextMenu.categoryHeight,
+                        maxWidth = null,
+                        labelFontSize = MilaTokens.Type.captionStrong,
+                        labelLineHeight = MilaTokens.Type.label,
+                        leadingContent = {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(MilaTokens.Layout.ContextMenu.categoryIconSize),
+                                tint = profileAccent
+                            )
+                        },
+                        onClick = { expandedGroup = group }
                     )
                 }
             }
+            Text(
+                previewTarget.orEmpty(),
+                modifier = Modifier.padding(horizontal = MilaTokens.Space.dp2),
+                fontSize = MilaTokens.Type.caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        } else {
+            Text(
+                "$expandedGroup · $previewHost",
+                modifier = Modifier.padding(horizontal = MilaTokens.Space.dp2),
+                fontSize = MilaTokens.Type.bodySmall,
+                lineHeight = MilaTokens.Type.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+
         val linkTarget = context.linkUrl ?: context.imageUrl ?: context.videoUrl
         when (expandedGroup) {
             "Link" -> {
@@ -7592,11 +7607,7 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                         ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab("Video") },
                         ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab(kind = "Video") },
                         ContextMenuAction("Background", Icons.Default.OpenInBrowser) { controller.openContextInNewTab(background = true, kind = "Video") },
-                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate("Video") }
-                    )
-                )
-                ContextMenuActionRow(
-                    actions = listOf(
+                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate("Video") },
                         ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink(kind = "Video") },
                         ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink("Video") },
                         ContextMenuAction("Download", Icons.Default.Download) { controller.downloadContextResource("Video") }
@@ -7616,10 +7627,18 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                     )
                 )
             }
-            else -> Text("Choose Link, Video or Image", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = MilaTokens.Type.bodySmall)
+            else -> Text(
+                "Choose Link, Video or Image",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = MilaTokens.Type.bodySmall
+            )
         }
         if (linkTarget.isNullOrBlank()) {
-            Text("This item is no longer available.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = MilaTokens.Type.label)
+            Text(
+                "This item is no longer available.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = MilaTokens.Type.label
+            )
         }
     }
 }
@@ -7635,45 +7654,29 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
     actions.chunked(2).forEach { rowActions ->
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7),
+            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.ContextMenu.actionGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
             rowActions.forEach { action ->
-                Surface(
-                    modifier = Modifier.weight(1f).heightIn(min = MilaTokens.Space.dp48).clip(CircleShape)
-                        .milaButtonAction(action.label, onClick = action.onClick),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
-                    border = androidx.compose.foundation.BorderStroke(
-                        MilaTokens.Space.dp0_7,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
-                    )
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = MilaTokens.Space.dp48)
-                            .padding(horizontal = MilaTokens.Space.dp8),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        MilaIconOrb(
+                MilaPillAction(
+                    label = action.label,
+                    accent = LocalMilaProfileAccent.current,
+                    accessibilityLabel = action.label,
+                    modifier = Modifier.weight(1f),
+                    height = MilaTokens.Layout.ContextMenu.actionHeight,
+                    maxWidth = null,
+                    labelFontSize = MilaTokens.Type.tiny,
+                    labelLineHeight = MilaTokens.Type.label,
+                    leadingContent = {
+                        Icon(
                             action.icon,
-                            tint = MaterialTheme.colorScheme.primary,
-                            size = MilaTokens.Space.dp22,
-                            iconSize = MilaTokens.Space.dp12
+                            contentDescription = null,
+                            modifier = Modifier.size(MilaTokens.Layout.ContextMenu.actionIconSize),
+                            tint = MaterialTheme.colorScheme.primary
                         )
-                        Spacer(Modifier.width(MilaTokens.Space.dp6))
-                        Text(
-                            action.label,
-                            fontSize = MilaTokens.Type.tiny,
-                            lineHeight = MilaTokens.Type.label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
+                    },
+                    onClick = action.onClick
+                )
             }
             repeat(2 - rowActions.size) { Spacer(Modifier.weight(1f)) }
         }
