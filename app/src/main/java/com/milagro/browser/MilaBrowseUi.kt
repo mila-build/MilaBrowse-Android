@@ -23,6 +23,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 
 import androidx.compose.animation.AnimatedVisibility as ComposeAnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -320,7 +323,7 @@ private fun MilaIconActionButton(
     onClick: () -> Unit
 ) {
     Box(
-        modifier = modifier.size(MilaTokens.Space.dp48).milaButtonAction(label, enabled = enabled, onClick = onClick),
+        modifier = modifier.size(MilaTokens.Space.dp48).clip(CircleShape).milaButtonAction(label, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         MilaIconOrb(
@@ -411,7 +414,7 @@ private fun ProfileEditorPickerPill(
                 this.selected = expanded
                 stateDescription = if (expanded) "Expanded" else "Collapsed"
             }
-            .clickable(role = Role.Button, onClickLabel = actionLabel, onClick = onClick),
+            .milaButtonAction(actionLabel, selected = expanded, onClick = onClick),
         shape = milaCorner(MilaTokens.Layout.Profile.pickerPillCornerRadius),
         color = accent.copy(alpha = if (expanded) 0.14f else 0.065f),
         border = androidx.compose.foundation.BorderStroke(
@@ -691,7 +694,7 @@ private fun Modifier.longPressReorderTarget(
  * Pointer and accessibility activation invoke the same callback.
  */
 private fun Modifier.accessibleSwatch(label: String, onSelect: () -> Unit): Modifier =
-    milaButtonAction("Select $label", onClick = onSelect)
+    clip(CircleShape).milaButtonAction("Select $label", onClick = onSelect)
 
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -2976,6 +2979,9 @@ private fun ProfileEditorSheet(controller: BrowserController) {
             Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
+                .then(if (LocalMilaAnimationsEnabled.current) Modifier.animateContentSize(
+                    animationSpec = spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness)
+                ) else Modifier)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.editorSectionGap)
         ) {
@@ -3057,25 +3063,14 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                     expandedProfilePicker = if (expandedProfilePicker == "colors") "" else "colors"
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.editorRowGap),
-                verticalAlignment = Alignment.CenterVertically) {
-                ProfileEditorPickerPill(
-                    "Group", "Group icon", profileAccent, expandedProfilePicker == "group-icons",
-                    Modifier.weight(1f),
-                    leadingContent = {
-                        ProfileIconMark(profileGlyph(controller.profileDraftGroupIconKey), tint = profileAccent, orbEnabled = controller.profileDraftIconOrbEnabled, size = MilaTokens.Space.dp17, iconSize = MilaTokens.Space.dp10)
-                    }
-                ) {
-                    if (expandedProfilePicker != "group-icons") focusManager.clearFocus()
-                    expandedProfilePicker = if (expandedProfilePicker == "group-icons") "" else "group-icons"
-                }
+            Row(Modifier.fillMaxWidth()) {
                 val draftGradient = milaGradients[
                     controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)
                 ]
                 ProfileEditorPickerPill(
                     "Gradient", "Pill gradient", profileAccent,
                     expandedProfilePicker == "pill-gradient",
-                    Modifier.weight(1f),
+                    Modifier.fillMaxWidth(),
                     leadingContent = {
                         Box(Modifier.size(MilaTokens.Space.dp15).clip(CircleShape).background(Brush.linearGradient(listOf(
                             Color(draftGradient.startColor.toInt()), Color(draftGradient.endColor.toInt())
@@ -3087,7 +3082,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        MilaAnimatedVisibility(visible = expandedProfilePicker == "icons") {
+        if (expandedProfilePicker == "icons") {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
                 color = profileAccent.copy(alpha = 0.055f),
@@ -3130,49 +3125,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        MilaAnimatedVisibility(visible = expandedProfilePicker == "group-icons") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
-                color = profileAccent.copy(alpha = 0.055f),
-                border = androidx.compose.foundation.BorderStroke(MilaTokens.Space.dp0_8, profileAccent.copy(alpha = 0.22f))
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = MilaTokens.Space.dp7, vertical = MilaTokens.Space.dp7),
-                    verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp4)
-                ) {
-                    Text("Choose group icon", fontSize = MilaTokens.Type.caption, fontWeight = FontWeight.SemiBold, color = profileAccent)
-                    profileIconKeys.chunked(5).forEach { rowKeys ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            rowKeys.forEach { key ->
-                                val selected = controller.profileDraftGroupIconKey == key
-                                Box(
-                                    modifier = Modifier.size(MilaTokens.Space.dp42).clip(milaCorner(MilaTokens.Space.dp12))
-                                        .then(if (selected) Modifier.border(MilaTokens.Space.dp1_5, profileAccent, milaCorner(MilaTokens.Space.dp12)) else Modifier)
-                                        .background(if (selected) profileAccent.copy(alpha = 0.15f) else Color.Transparent)
-                                        .milaButtonAction(
-                                            "$key group icon",
-                                            selected = selected,
-                                            onClick = { controller.profileDraftGroupIconKey = key }
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    ProfileIconMark(
-                                        profileGlyph(key),
-                                        tint = profileAccent,
-                                        orbEnabled = controller.profileDraftIconOrbEnabled,
-                                        size = MilaTokens.Space.dp25,
-                                        iconSize = MilaTokens.Space.dp15
-                                    )
-                                }
-                            }
-                            repeat(5 - rowKeys.size) { Spacer(Modifier.size(MilaTokens.Space.dp42)) }
-                        }
-                    }
-                }
-            }
-        }
-        MilaAnimatedVisibility(visible = expandedProfilePicker == "pill-gradient") {
+        if (expandedProfilePicker == "pill-gradient") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = milaCorner(MilaTokens.Space.dp14),
@@ -3225,7 +3178,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                 val index = rowIndex * 7 + indexInRow
                                 val selected = controller.profileDraftToolbarGradientIndex == index
                                 Box(
-                                    modifier = Modifier.size(MilaTokens.Space.dp30)
+                                    modifier = Modifier.size(MilaTokens.Space.dp30).clip(CircleShape)
                                         .milaButtonAction(
                                             "${gradient.name} pill gradient",
                                             selected = selected,
@@ -3259,7 +3212,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        MilaAnimatedVisibility(visible = expandedProfilePicker == "colors") {
+        if (expandedProfilePicker == "colors") {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
                 color = profileAccent.copy(alpha = 0.055f),
@@ -3383,9 +3336,27 @@ private fun SettingsCategoryAccordion(
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                 contentDescription = null, tint = accent, modifier = Modifier.size(MilaTokens.Space.dp19))
         }
-        if (expanded) {
+        MilaAnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(
+                expandFrom = Alignment.Top,
+                animationSpec = spring(
+                    dampingRatio = 0.92f,
+                    stiffness = MilaTokens.Motion.springStiffness
+                )
+            ) + fadeIn(tween(durationMillis = 220, easing = FastOutSlowInEasing)),
+            exit = shrinkVertically(
+                shrinkTowards = Alignment.Top,
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(durationMillis = 180, easing = FastOutSlowInEasing))
+        ) {
             Column(
-                Modifier.fillMaxWidth().padding(start = MilaTokens.Layout.Settings.categoryContentHorizontalInset, end = MilaTokens.Layout.Settings.categoryContentHorizontalInset, bottom = MilaTokens.Layout.Settings.categoryContentBottomInset),
+                Modifier.fillMaxWidth().padding(
+                    start = MilaTokens.Layout.Settings.categoryContentHorizontalInset,
+                    end = MilaTokens.Layout.Settings.categoryContentHorizontalInset,
+                    top = MilaTokens.Layout.Settings.categoryContentTopInset,
+                    bottom = MilaTokens.Layout.Settings.categoryContentBottomInset
+                ),
                 verticalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Settings.categoryContentGap)
             ) { content() }
         }
@@ -3899,7 +3870,7 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
                 ) {
                     paletteRow.forEach { (index, palette) ->
                         Box(
-                            modifier = Modifier.size(MilaTokens.Space.dp46).milaButtonAction("Palette ${palette.name}", onClick = {
+                            modifier = Modifier.size(MilaTokens.Space.dp46).clip(CircleShape).milaButtonAction("Palette ${palette.name}", onClick = {
                                 controller.setPalette(index)
                             }),
                             contentAlignment = Alignment.Center
@@ -6673,6 +6644,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
     var groupMenuName by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmGroupDelete by rememberSaveable { mutableStateOf(false) }
     val selectedTabIds = remember { mutableStateListOf<String>() }
     val tabSearchFocusRequester = remember { FocusRequester() }
     val tabSearchFocusManager = LocalFocusManager.current
@@ -6687,10 +6659,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         tab.url != "about:blank" && controller.bookmarks.none {
             it.profileId == tab.profileId && it.url == tab.url
         }
-    }
-    val shareableSelectedTabCount = selectedTabItems.count { tab ->
-        tab.url.startsWith("http://", ignoreCase = true) ||
-            tab.url.startsWith("https://", ignoreCase = true)
     }
     val hasGroupedSelectedTabs = selectedTabItems.any { it.groupName != null }
     val orderedProfileTabs = orderPinnedTabsFirst(profileTabs, controller.activeProfileId)
@@ -6707,6 +6675,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
         tabSearchQuery = ""
         tabSearchExpanded = false
         groupMenuName = null
+        confirmGroupDelete = false
         groupDialogVisible = false
         groupNameDraft = ""
         deleteConfirmation = null
@@ -6737,7 +6706,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             Row(
                 modifier = Modifier.fillMaxWidth().height(MilaTokens.Layout.Profile.toolbarHeight),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.headerActionGap)
+                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.managerActionGap)
             ) {
                 if (fullScreen) {
                     MilaOrbActionButton(
@@ -6759,10 +6728,63 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!controller.privateMode && !fullScreen) {
+                    MilaOrbActionButton(
+                        "Edit profile",
+                        Icons.Default.Edit,
+                        size = MilaTokens.Layout.Profile.managerActionSize,
+                        iconSize = MilaTokens.Layout.Profile.managerActionGlyphSize,
+                        enabled = activeProfile != null,
+                        tint = profileAccent
+                    ) { activeProfile?.let(controller::openProfileEditor) }
+                    MilaOrbActionButton(
+                        "Add profile",
+                        Icons.Default.Add,
+                        size = MilaTokens.Layout.Profile.managerActionSize,
+                        iconSize = MilaTokens.Layout.Profile.managerActionGlyphSize,
+                        enabled = controller.profileIsolationAvailable,
+                        tint = profileAccent
+                    ) { controller.openProfileEditor() }
+                    MilaOrbActionButton(
+                        "Delete profile",
+                        Icons.Default.Delete,
+                        size = MilaTokens.Layout.Profile.managerActionSize,
+                        iconSize = MilaTokens.Layout.Profile.managerActionGlyphSize,
+                        enabled = activeProfile?.let { canDeleteProfile(it, controller.profiles.size) } == true,
+                        tint = MaterialTheme.colorScheme.error
+                    ) { activeProfile?.let { deleteConfirmation = it } }
+                }
+                if (!controller.privateMode) {
+                    MilaOrbActionButton(
+                        if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
+                        Icons.Default.Check,
+                        size = MilaTokens.Layout.Profile.managerActionSize,
+                        iconSize = MilaTokens.Layout.Profile.managerActionGlyphSize,
+                        enabled = !showRecentlyClosed,
+                        tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        selectionMode = !selectionMode
+                        selectedTabIds.clear()
+                        showRecentlyClosed = false
+                    }
+                    MilaOrbActionButton(
+                        if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
+                        if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
+                        size = MilaTokens.Layout.Profile.managerActionSize,
+                        iconSize = MilaTokens.Layout.Profile.managerActionGlyphSize,
+                        tint = if (showRecentlyClosed) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        showRecentlyClosed = !showRecentlyClosed
+                        selectedTabIds.clear()
+                        selectionMode = false
+                        selectedGroup = "All"
+                    }
+                }
                 MilaOrbActionButton(
                     if (tabSearchExpanded) "Close tab search" else "Search tabs",
                     if (tabSearchExpanded) Icons.Default.Close else Icons.Default.Search,
-                    size = MilaTokens.Layout.Profile.headerActionSize,
+                    size = MilaTokens.Layout.Profile.managerActionSize,
+                    iconSize = MilaTokens.Layout.Profile.managerActionGlyphSize,
                     tint = if (tabSearchExpanded) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
                 ) {
                     tabSearchExpanded = !tabSearchExpanded
@@ -6775,66 +6797,14 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 MilaOrbActionButton(
                     "More tools",
                     Icons.Default.Tune,
-                    size = MilaTokens.Layout.Profile.headerActionSize,
+                    size = MilaTokens.Layout.Profile.managerActionSize,
+                    iconSize = MilaTokens.Layout.Profile.managerActionGlyphSize,
                     tint = profileAccent
                 ) {
                     if (fullScreen) controller.sheet = MilaSheet.TABS_TOOLS
                     else controller.openProfileTools()
                 }
             }
-            if (!controller.privateMode) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(MilaTokens.Layout.Profile.headerActionSize),
-                    horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp4, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MilaOrbActionButton(
-                        "Edit profile",
-                        Icons.Default.Edit,
-                        size = MilaTokens.Layout.Profile.headerActionSize,
-                        enabled = activeProfile != null,
-                        tint = profileAccent
-                    ) { activeProfile?.let(controller::openProfileEditor) }
-                    MilaOrbActionButton(
-                        "Add profile",
-                        Icons.Default.Add,
-                        size = MilaTokens.Layout.Profile.headerActionSize,
-                        enabled = controller.profileIsolationAvailable,
-                        tint = profileAccent
-                    ) { controller.openProfileEditor() }
-                    MilaOrbActionButton(
-                        "Delete profile",
-                        Icons.Default.Delete,
-                        size = MilaTokens.Layout.Profile.headerActionSize,
-                        enabled = activeProfile?.let { canDeleteProfile(it, controller.profiles.size) } == true,
-                        tint = MaterialTheme.colorScheme.error
-                    ) { activeProfile?.let { deleteConfirmation = it } }
-                    MilaOrbActionButton(
-                        if (selectionMode) "Stop selecting tabs" else "Select multiple tabs",
-                        Icons.Default.Check,
-                        size = MilaTokens.Layout.Profile.headerActionSize,
-                        enabled = !showRecentlyClosed,
-                        tint = if (selectionMode) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
-                    ) {
-                        selectionMode = !selectionMode
-                        selectedTabIds.clear()
-                        showRecentlyClosed = false
-                    }
-                    MilaOrbActionButton(
-                        if (showRecentlyClosed) "Show open tabs" else "Show recently closed tabs",
-                        if (showRecentlyClosed) Icons.Default.Tab else Icons.Default.History,
-                        size = MilaTokens.Layout.Profile.headerActionSize,
-                        tint = if (showRecentlyClosed) profileAccent else MaterialTheme.colorScheme.onSurfaceVariant
-                    ) {
-                        showRecentlyClosed = !showRecentlyClosed
-                        selectedTabIds.clear()
-                        selectionMode = false
-                        selectedGroup = "All"
-                    }
-                }
-            }
-        }
-
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)) {
             if (!controller.privateMode) {
                 Row(
@@ -7000,7 +6970,10 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                             }
                         )
                         IconButton(
-                            onClick = { groupMenuName = group },
+                            onClick = {
+                                groupMenuName = group
+                                confirmGroupDelete = false
+                            },
                             modifier = Modifier.size(MilaTokens.Space.dp32)
                         ) {
                             MilaIconOrb(
@@ -7015,33 +6988,126 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 }
             }
         }
-        groupMenuName?.let { groupToDelete ->
-            MilaCompactDialog(
-                onDismissRequest = { groupMenuName = null },
-                headerIcon = Icons.Default.Delete,
-                headerIconTint = MaterialTheme.colorScheme.error,
-                title = { Text("Delete tab group?", fontWeight = FontWeight.SemiBold) },
-                text = {
-                    Text(
-                        "${groupToDelete} will be removed. Its tabs will stay open and return to All.",
-                        fontSize = MilaTokens.Type.label,
-                        lineHeight = MilaTokens.Type.title,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            groupMenuName = null
-                            controller.deleteTabGroup(groupToDelete)
-                            if (selectedGroup == groupToDelete) selectedGroup = "All"
+        groupMenuName?.let { groupToCustomize ->
+            if (confirmGroupDelete) {
+                MilaCompactDialog(
+                    onDismissRequest = { confirmGroupDelete = false },
+                    headerIcon = Icons.Default.Delete,
+                    headerIconTint = MaterialTheme.colorScheme.error,
+                    title = { Text("Delete tab group?", fontWeight = FontWeight.SemiBold) },
+                    text = {
+                        Text(
+                            "$groupToCustomize will be removed. Its tabs will stay open and return to All.",
+                            fontSize = MilaTokens.Type.label,
+                            lineHeight = MilaTokens.Type.title,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                groupMenuName = null
+                                confirmGroupDelete = false
+                                controller.deleteTabGroup(groupToCustomize)
+                                if (selectedGroup == groupToCustomize) selectedGroup = "All"
+                            }
+                        ) { Text("Delete group") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmGroupDelete = false }) { Text("Cancel") }
+                    }
+                )
+            } else {
+                MilaCompactDialog(
+                    onDismissRequest = { groupMenuName = null },
+                    headerIcon = profileGlyph(controller.groupIconFor(controller.activeProfileId, groupToCustomize)),
+                    headerIconTint = profileAccent,
+                    title = {
+                        Text(
+                            "Customize $groupToCustomize",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7)) {
+                            Text(
+                                "Choose an icon for this tab group.",
+                                fontSize = MilaTokens.Type.caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            profileIconKeys.chunked(5).forEach { rowKeys ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    rowKeys.forEach { key ->
+                                        val selected = controller.groupIconFor(
+                                            controller.activeProfileId,
+                                            groupToCustomize
+                                        ) == key
+                                        Box(
+                                            modifier = Modifier.size(MilaTokens.Space.dp42)
+                                                .clip(milaCorner(MilaTokens.Space.dp12))
+                                                .then(
+                                                    if (selected) Modifier.border(
+                                                        MilaTokens.Space.dp1_5,
+                                                        profileAccent,
+                                                        milaCorner(MilaTokens.Space.dp12)
+                                                    ) else Modifier
+                                                )
+                                                .background(
+                                                    if (selected) profileAccent.copy(alpha = 0.15f)
+                                                    else Color.Transparent
+                                                )
+                                                .milaButtonAction(
+                                                    "$key group icon",
+                                                    selected = selected,
+                                                    onClick = {
+                                                        controller.updateTabGroupIcon(
+                                                            groupToCustomize,
+                                                            key,
+                                                            controller.activeProfileId
+                                                        )
+                                                    }
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            ProfileIconMark(
+                                                profileGlyph(key),
+                                                tint = profileAccent,
+                                                orbEnabled = controller.activeProfile?.iconOrbEnabled ?: true,
+                                                size = MilaTokens.Space.dp25,
+                                                iconSize = MilaTokens.Space.dp15
+                                            )
+                                        }
+                                    }
+                                    repeat(5 - rowKeys.size) {
+                                        Spacer(Modifier.size(MilaTokens.Space.dp42))
+                                    }
+                                }
+                            }
                         }
-                    ) { Text("Delete group") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { groupMenuName = null }) { Text("Cancel") }
-                }
-            )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                groupMenuName = null
+                                confirmGroupDelete = false
+                            }
+                        ) { Text("Done") }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { confirmGroupDelete = true }
+                        ) {
+                            Text("Delete group", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                )
+            }
         }
 
         if (showRecentlyClosed) {
@@ -7201,16 +7267,6 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                                 }
                             }
                             TabSelectionAction(
-                                "Share",
-                                Icons.Default.Share,
-                                profileAccent,
-                                enabled = shareableSelectedTabCount > 0,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                controller.shareTabs(selectedTabIds.toList())
-                                selectedTabIds.clear()
-                            }
-                            TabSelectionAction(
                                 "Close",
                                 Icons.Default.Delete,
                                 MaterialTheme.colorScheme.error,
@@ -7244,12 +7300,13 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             val tabSections: List<Pair<String?, List<BrowserTab>>> = if (showRecentlyClosed) {
                 listOf(null to visibleTabs)
             } else {
+                val groupedTabs = visibleTabs.groupBy { tab ->
+                    tab.groupName?.takeIf { it.isNotBlank() }
+                }
                 buildList {
-                    val ungroupedTabs = visibleTabs.filter { it.groupName.isNullOrBlank() }
-                    if (ungroupedTabs.isNotEmpty()) add(null to ungroupedTabs)
-                    visibleTabs.mapNotNull { it.groupName }.distinct().forEach { name ->
-                        val members = visibleTabs.filter { it.groupName == name }
-                        if (members.isNotEmpty()) add(name to members)
+                    groupedTabs[null]?.takeIf { it.isNotEmpty() }?.let { add(null to it) }
+                    groupedTabs.forEach { (groupName, members) ->
+                        if (groupName != null && members.isNotEmpty()) add(groupName to members)
                     }
                 }
             }

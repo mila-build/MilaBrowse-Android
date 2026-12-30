@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.material.ripple.ripple
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -115,6 +116,9 @@ internal object MilaTokens {
         val toolbarHeight = MilaTokens.Space.dp44
         val headerActionSize = MilaTokens.Space.dp40
         val headerActionGap = MilaTokens.Space.dp4
+        val managerActionSize = MilaTokens.Space.dp28
+        val managerActionGlyphSize = MilaTokens.Space.dp12
+        val managerActionGap = MilaTokens.Space.dp2
         val selectorRowHeight = MilaTokens.Space.dp42
         val selectorGap = MilaTokens.Space.dp4
         val editorInset = MilaTokens.Space.dp20
@@ -148,7 +152,7 @@ internal object MilaTokens {
     }
     object Settings {
         val screenInset = MilaTokens.Space.dp18
-        val sectionGap = MilaTokens.Space.dp8
+        val sectionGap = MilaTokens.Space.dp10
         val controlMinHeight = MilaTokens.Space.dp48
         val controlComfortableMinHeight = MilaTokens.Space.dp52
         val controlSpaciousMinHeight = MilaTokens.Space.dp60
@@ -177,15 +181,16 @@ internal object MilaTokens {
         val choiceActionHorizontalPadding = MilaTokens.Space.dp5
         val choiceContentGap = MilaTokens.Space.dp8
         val categoryCornerRadius = MilaTokens.Space.dp18
-        val categoryMinHeight = MilaTokens.Space.dp56
-        val categoryHeaderHorizontalPadding = MilaTokens.Space.dp12
-        val categoryHeaderVerticalPadding = MilaTokens.Space.dp7
-        val categoryHeaderGap = MilaTokens.Space.dp10
+        val categoryMinHeight = MilaTokens.Space.dp58
+        val categoryHeaderHorizontalPadding = MilaTokens.Space.dp14
+        val categoryHeaderVerticalPadding = MilaTokens.Space.dp8
+        val categoryHeaderGap = MilaTokens.Space.dp12
         val categoryIconSize = MilaTokens.Space.dp32
         val categoryIconGlyphSize = MilaTokens.Space.dp17
-        val categoryContentHorizontalInset = MilaTokens.Space.dp10
-        val categoryContentBottomInset = MilaTokens.Space.dp10
-        val categoryContentGap = MilaTokens.Space.dp7
+        val categoryContentHorizontalInset = MilaTokens.Space.dp12
+        val categoryContentTopInset = MilaTokens.Space.dp10
+        val categoryContentBottomInset = MilaTokens.Space.dp12
+        val categoryContentGap = MilaTokens.Space.dp9
         val sectionTitleTopCompact = MilaTokens.Space.dp11
         val sectionTitleTop = MilaTokens.Space.dp15
         val sectionTitleBottomCompact = MilaTokens.Space.dp4
@@ -494,6 +499,8 @@ internal fun Modifier.milaButtonAction(
     enabled = enabled,
     role = Role.Button,
     onClickLabel = label,
+    interactionSource = null,
+    indication = ripple(bounded = true),
     onClick = onClick
 )
 

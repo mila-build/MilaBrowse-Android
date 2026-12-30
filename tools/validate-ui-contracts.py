@@ -135,6 +135,42 @@ if (
     or 'Modifier.weight(1f).fillMaxHeight()' not in new_tab_header
 ):
     raise SystemExit("Profiles must keep Edit/Add/Delete/Search/Select/History/More as bordered orb icon actions in the toolbar, with only New tab beside the horizontally scrolling profile chips.")
+profile_editor = section("private fun ProfileEditorSheet(", "private fun SettingsCategoryAccordion(")
+if (
+    '"Group", "Group icon"' in profile_editor
+    or 'expandedProfilePicker == "group-icons"' in profile_editor
+    or 'profileDraftGroupIconKey =' in profile_editor
+    or ".animateContentSize(" not in profile_editor
+):
+    raise SystemExit("Profile editor must limit profile identity controls to Icon/Color/Gradient and smoothly resize one active picker panel.")
+if (
+    "val managerActionSize = MilaTokens.Space.dp28" not in design_system
+    or "val managerActionGlyphSize = MilaTokens.Space.dp12" not in design_system
+    or "val managerActionGap = MilaTokens.Space.dp2" not in design_system
+    or "size = MilaTokens.Layout.Profile.managerActionSize" not in new_tab_header
+    or "iconSize = MilaTokens.Layout.Profile.managerActionGlyphSize" not in new_tab_header
+):
+    raise SystemExit("Profile manager Edit/Add/Delete/Select/History/Search/More controls must use compact shared metrics.")
+if (
+    "MilaAnimatedVisibility(" not in section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
+    or "expandVertically(" not in section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
+    or "shrinkVertically(" not in section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
+    or "categoryContentTopInset" not in design_system
+    or "categoryContentGap = MilaTokens.Space.dp9" not in design_system
+):
+    raise SystemExit("Settings category pills must expand smoothly with consistent content spacing.")
+if (
+    "controller.updateTabGroupIcon(" not in profiles_sheet
+    or "confirmGroupDelete" not in profiles_sheet
+    or 'title = { Text("Customize $groupToCustomize"' not in profiles_sheet
+):
+    raise SystemExit("Tab-group icon customization and confirmed deletion must live together in the group three-dot menu.")
+if (
+    "ripple(bounded = true)" not in design_system
+    or "interactionSource = null" not in design_system
+    or "Modifier.size(MilaTokens.Space.dp46).clip(CircleShape).milaButtonAction(" not in source
+):
+    raise SystemExit("Shared button feedback must be bounded by the actual control shape, including palette swatches.")
 profile_action = section("private fun ProfileManagerActionButton(", "private fun TabSelectionOrb(")
 if (
     "compact: Boolean = false" not in profile_action
@@ -208,9 +244,11 @@ if any(
     )
 ):
     raise SystemExit("The unused Keep/close-other-tabs action and its confirmation must stay removed.")
-for required_label in ("Group", "Save", "Share", "Close"):
+for required_label in ("Group", "Save", "Close"):
     if not re.search(r'TabSelectionAction\(\s*"' + required_label + r'"', profiles_sheet):
-        raise SystemExit("The selected-tabs toolbar must expose the supported Group, Save, Share and Close actions.")
+        raise SystemExit("The selected-tabs toolbar must expose the supported Group, Save and Close actions.")
+if re.search(r'TabSelectionAction\(\s*"Share"', profiles_sheet) or "shareableSelectedTabCount" in profiles_sheet:
+    raise SystemExit("Bulk Share must not appear in Select Tabs; individual page sharing remains available elsewhere.")
 if 'Modifier.longPressReorderTarget(group, groupBounds)' not in profiles_sheet:
     raise SystemExit("Tab groups must support long-press drag-and-drop reordering.")
 if (
