@@ -6282,15 +6282,14 @@ private fun ProfileMoreToolsContent(
                                     "Download the latest EasyList and EasyPrivacy network filters. The last saved lists remain active if an update fails."
                                 ) { controller.refreshAdBlockLists() }
                             }
+                            // Protection owns both shared browser-wide link policies.
+                            SettingChoice(
+                                "Open links in apps",
+                                controller.externalAppLinkMode,
+                                externalAppLinkModeOptions
+                            ) { controller.updateExternalAppLinkMode(it) }
                         }
                         else -> {
-                            if (expandedGroup == "Privacy") {
-                                SettingChoice(
-                                    "Open links in apps",
-                                    controller.externalAppLinkMode,
-                                    externalAppLinkModeOptions
-                                ) { controller.updateExternalAppLinkMode(it) }
-                            }
                             if (expandedGroup == "Do Not Track") {
                                 SettingSwitch(
                                     "Do Not Track",
