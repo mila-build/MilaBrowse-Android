@@ -45,7 +45,8 @@ internal class MilaPullRefreshLayout(
     private val canChildScrollUp: () -> Boolean,
     private val onRefresh: () -> Unit,
     private val onGestureStart: () -> Unit = {},
-    private val onPullProgress: (Float) -> Unit = {}
+    private val onPullProgress: (Float) -> Unit = {},
+    private val onPullSettle: () -> Unit = {}
 ) : FrameLayout(context) {
     val contentHost = FrameLayout(context)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
@@ -69,7 +70,7 @@ internal class MilaPullRefreshLayout(
             activePointerId = MotionEvent.INVALID_POINTER_ID
             onPullProgress(1f)
         } else {
-            onPullProgress(0f)
+            onPullSettle()
         }
     }
 
@@ -135,7 +136,7 @@ internal class MilaPullRefreshLayout(
                     gesture.release()
                 } else {
                     gesture.cancel()
-                    onPullProgress(0f)
+                    onPullSettle()
                     false
                 }
                 activePointerId = MotionEvent.INVALID_POINTER_ID
@@ -144,7 +145,7 @@ internal class MilaPullRefreshLayout(
                     onPullProgress(1f)
                     onRefresh()
                 } else {
-                    onPullProgress(0f)
+                    onPullSettle()
                 }
                 return true
             }
@@ -176,7 +177,7 @@ internal class MilaPullRefreshLayout(
     private fun cancelPull() {
         gesture.cancel()
         activePointerId = MotionEvent.INVALID_POINTER_ID
-        onPullProgress(0f)
+        onPullSettle()
     }
 
     override fun onDetachedFromWindow() {

@@ -4,11 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 class MilaPullRefreshDragStateTest {
     @Test
     fun expressiveIndicatorStateTracksPullOvershootAndReturnsToIdle() {
-        val state = MilaPullRefreshIndicatorState()
+        val state = MilaPullRefreshIndicatorState(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
         assertEquals(0f, state.distanceFraction, 0f)
 
         state.updateDistanceFraction(0.5f)
@@ -19,6 +22,11 @@ class MilaPullRefreshDragStateTest {
 
         state.updateDistanceFraction(0f)
         assertEquals(0f, state.distanceFraction, 0f)
+        assertFalse(state.isAnimating)
+
+        state.updateDistanceFraction(0.7f)
+        state.updateDistanceFraction(0.3f)
+        assertEquals(0.3f, state.distanceFraction, 0f)
         assertFalse(state.isAnimating)
     }
 

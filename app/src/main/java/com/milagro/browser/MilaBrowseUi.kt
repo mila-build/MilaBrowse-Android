@@ -1333,7 +1333,8 @@ private fun BrowserScreen(controller: BrowserController) {
     val reducedMotionEnabled = controller.reducedMotionEnabled
     // The Material 3 indicator reads this state during layout/draw. Native drag
     // updates therefore invalidate the indicator, not the toolbar or browser route.
-    val pullIndicatorState = remember { MilaPullRefreshIndicatorState() }
+    val pullIndicatorScope = rememberCoroutineScope()
+    val pullIndicatorState = remember { MilaPullRefreshIndicatorState(pullIndicatorScope) }
     LaunchedEffect(tab?.id, pullRefreshEnabled) {
         pullIndicatorState.updateDistanceFraction(0f)
     }
@@ -1397,7 +1398,8 @@ private fun BrowserScreen(controller: BrowserController) {
                             }
                         },
                         onGestureStart = controller::resetActivePullRefreshProbe,
-                        onPullProgress = pullIndicatorState::updateDistanceFraction
+                        onPullProgress = pullIndicatorState::updateDistanceFraction,
+                        onPullSettle = pullIndicatorState::animateToHiddenAsync
                     ).apply {
                         contentHost.apply {
                             clipChildren = true
