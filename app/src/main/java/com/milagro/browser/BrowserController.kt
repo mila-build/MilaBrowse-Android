@@ -2571,7 +2571,12 @@ class BrowserController(
         if (tabs.none { it.profileId == activeProfileId }) {
             createTabInternal(activeProfileId, "about:blank", false, webNameFor(activeProfileId))
         }
-        activeTabId = tabs.first { it.profileId == activeProfileId }.id
+        // Deleting some other profile must not move the user off the current tab.
+        if (tabs.none { it.id == activeTabId && it.profileId == activeProfileId }) {
+            val rememberedId = activeTabIdsByProfile[activeProfileId]
+            activeTabId = (tabs.firstOrNull { it.id == rememberedId && it.profileId == activeProfileId }
+                ?: tabs.first { it.profileId == activeProfileId }).id
+        }
         syncPageRefreshActive()
         activeTabIdsByProfile[activeProfileId] = activeTabId
         persistProfiles()
@@ -2675,8 +2680,12 @@ class BrowserController(
         if (current == null || current.url == "about:blank") {
             navigate(value)
         } else {
+            // The duplicate-tap guard must not swallow this tab, or the link
+            // would load over the page the user is reading.
+            tabCreationGate.reset()
+            val previousTabId = activeTabId
             createTab("about:blank", if (privateMode) "private" else activeProfileId)
-            navigate(value)
+            if (activeTabId != previousTabId) navigate(value)
         }
     }
 
@@ -4824,7 +4833,8 @@ class BrowserController(
             fileChooserTabId = null
             runCatching { callback.onReceiveValue(null) }
             toastText = "Android couldn't open the file picker"
-            return false
+            // The callback is already answered; returning false would answer it twice.
+            return true
         }
 
         if (!params.isCaptureEnabled) {
@@ -4838,7 +4848,7 @@ class BrowserController(
                 }
                 runCatching { callback.onReceiveValue(null) }
                 toastText = "Android couldn't open the file picker"
-                false
+                true
             }
         }
 
