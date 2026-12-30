@@ -78,11 +78,13 @@ body{{font:18px sans-serif;padding:24px;background:#f5f7f5;color:#202124}}
 main{{max-width:600px;margin:20px auto;padding:24px;background:white;border-radius:18px}}
 #heartbeat{{font-weight:600;color:#18864b}}
 button{{padding:14px 20px;font-size:16px}}
+#context-link{{display:inline-block;margin:16px 0;padding:10px 14px;border-radius:12px;background:#e8efff;color:#244f9a}}
 </style></head>
 <body><main>
 <h1>Runtime page retained</h1>
 <p id="heartbeat">Starting page heartbeat…</p>
 <p id="document">Document marker: {document}</p>
+<a id="context-link" href="https://example.com/context-target">Long press target link</a>
 <button id="page-button" onclick="document.getElementById('click').textContent='Page button works'">Fixture button</button>
 <p id="click">Not clicked</p>
 </main>
@@ -283,6 +285,22 @@ timeout 15 adb exec-out screencap -p > "$OUT/initial-page.png"
 test -s "$OUT/initial-page.png"
 snapshot_state initial
 
+echo "[3b/7] Open a real link context menu and capture its compact layout"
+dump_ui context-menu-link-target
+CONTEXT_LINK_POINT="$(node_bounds "$OUT/context-menu-link-target.xml" text_exact "Long press target link")"
+read -r CONTEXT_LINK_X CONTEXT_LINK_Y <<< "$CONTEXT_LINK_POINT"
+adb shell input swipe "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" 1100
+wait_for_text "Background" page-context-menu-open 12
+wait_for_text "Download" page-context-menu-open 5
+capture_new_screen "page-context-menu-compact.png"
+adb shell input keyevent 4
+sleep 1
+dump_ui page-context-menu-dismissed
+if grep -Fq "Background" "$OUT/page-context-menu-dismissed.xml"; then
+  echo "The compact page context menu did not dismiss with Back."
+  exit 1
+fi
+
 # Use the emulator's actual pixel dimensions. The pull travels to the Material 3 Expressive 80 dp threshold.
 DISPLAY_SIZE="$(adb shell wm size | tr -d '\r' | awk -F': ' '/Physical size:/{print $2}' | tail -1)"
 if [[ ! "$DISPLAY_SIZE" =~ ^[0-9]+x[0-9]+$ ]]; then
@@ -469,7 +487,13 @@ PROFILE_ADD_ENABLED="$(node_enabled_desc "$OUT/profile-switch-availability.xml" 
 PROFILE_SWITCH_OUTCOME="skipped: emulator WebView does not support isolated profiles"
 if [[ "$PROFILE_ADD_ENABLED" == "true" ]]; then
   tap_desc "Add profile" open-profile-editor
-  wait_for_text "Create profile" create-profile-editor 15
+  wait_for_text "Name" create-profile-editor 15
+  dump_ui create-profile-editor-save
+  if ! grep -Fq "Save profile" "$OUT/create-profile-editor-save.xml"; then
+    echo "Profile editor opened without its Save action."
+    cat "$OUT/create-profile-editor-save.xml"
+    exit 1
+  fi
   capture_new_screen "profile-editor-icon-pill-updated.png"
   tap_text "Name" enter-profile-name
   adb shell input text "Work"
