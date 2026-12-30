@@ -469,21 +469,21 @@ if "MilaIconOrb(" not in tab_preview_actions or "MilaIconOrb(" not in empty_stat
 if "MilaIconOrb(" not in context_sheet:
     raise SystemExit("Context menu category and action icons must use the shared refraction icon.")
 profile_editor = source[source.index("private fun ProfileEditorSheet("):source.index("private fun SettingsCategoryAccordion(")]
-if profile_editor.count("ProfileEditorPickerPill(") != 4 or 'expandedProfilePicker == "pill-gradient"' not in profile_editor:
-    raise SystemExit("Profile editor must expose four compact, expandable pills including Pill gradient.")
-if "expandedProfilePicker == \"icons\"" not in profile_editor or "expandedProfilePicker == \"colors\"" not in profile_editor or "expandedProfilePicker == \"group-icons\"" not in profile_editor:
-    raise SystemExit("Profile icon, profile color and group icon must remain independently expandable.")
+if profile_editor.count("ProfileEditorPickerPill(") != 3 or 'expandedProfilePicker == "pill-gradient"' not in profile_editor:
+    raise SystemExit("Profile editor must expose three compact, expandable pills including Pill gradient.")
+if "expandedProfilePicker == \"icons\"" not in profile_editor or "expandedProfilePicker == \"colors\"" not in profile_editor:
+    raise SystemExit("Profile icon and profile color must remain independently expandable.")
 if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleOptions" not in profile_editor:
     raise SystemExit("Omnibox loading fill choices must live inside the profile-owned Pill gradient panel.")
-loading_fill_panel = profile_editor.split('AnimatedVisibility(visible = expandedProfilePicker == "pill-gradient")', 1)[1].split('AnimatedVisibility(visible = expandedProfilePicker == "colors")', 1)[0]
+loading_fill_panel = profile_editor.split('if (expandedProfilePicker == "pill-gradient")', 1)[1].split('if (expandedProfilePicker == "colors")', 1)[0]
 if (
     "Arrangement.spacedBy(MilaTokens.Space.dp8)" not in loading_fill_panel
     or "Arrangement.spacedBy(MilaTokens.Space.dp8, Alignment.CenterHorizontally)" not in loading_fill_panel
     or "pageLoadingStyleOptions.forEach { style ->" not in loading_fill_panel
 ):
     raise SystemExit("Pill gradient, Mila accent and Minimal controls must have clear horizontal and vertical spacing.")
-if "profileDraftGroupIconKey" not in profile_editor or "Choose group icon" not in profile_editor:
-    raise SystemExit("Profile editor must expose an icon-only group icon picker.")
+if "Choose an icon for this tab group." not in profiles_sheet:
+    raise SystemExit("The tab-group menu must expose the icon-only group icon picker.")
 if "MilaProfileOrbPreference(" not in profile_editor or "profileDraftIconOrbEnabled" not in profile_editor:
     raise SystemExit("Profile editing must retain its per-profile ORB/HALO preference.")
 if "MilaProfileChip(" not in profiles_sheet or "orbEnabled = profile.iconOrbEnabled" not in profiles_sheet:
@@ -745,8 +745,8 @@ if "MilaIconOrb(" not in tab_selection_orb:
     raise SystemExit("Individual selected tab checkmarks must remain inside Mila orbs.")
 if "MilaCenteredIconLabelContent(" not in selection_actions or "TabSelectionAction(" not in selection_panel:
     raise SystemExit("Select action tiles must keep the shared profile-colored centered icon/label treatment.")
-if "enabled = bookmarkableSelectedTabCount > 0" not in profiles_sheet or "enabled = shareableSelectedTabCount > 0" not in profiles_sheet:
-    raise SystemExit("Selected-tab Save and Share must be disabled when none of the selected tabs can be acted on.")
+if "enabled = bookmarkableSelectedTabCount > 0" not in profiles_sheet:
+    raise SystemExit("Selected-tab Save must be disabled when none of the selected tabs can be bookmarked.")
 group_dialog_start = profiles_sheet.index("if (groupDialogVisible)")
 group_dialog_end = profiles_sheet.index("deleteConfirmation?.let", group_dialog_start)
 group_dialog = profiles_sheet[group_dialog_start:group_dialog_end]

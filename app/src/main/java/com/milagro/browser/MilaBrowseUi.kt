@@ -835,9 +835,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 withDismissAction = true,
                 duration = SnackbarDuration.Long
             )
-            if (result == SnackbarResult.ActionPerformed) {
-                controller.undoLastAction()
-            } else if (controller.undoVersion == displayedUndoVersion) {
+            if (result == SnackbarResult.ActionPerformed) controller.undoLastAction()
+            else if (controller.undoVersion == displayedUndoVersion) {
                 controller.commitPendingUndoActions()
             }
         }
@@ -6121,7 +6120,7 @@ private fun ProfileMoreToolsContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    val groups = remember { listOf("Scripts", "Privacy", "Saved", "Activity", "Protection", "Do Not Track") }
+    val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection", "Do Not Track")
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     val profileAccent = LocalMilaProfileAccent.current
     val currentLocale = LocalConfiguration.current.locales[0]
