@@ -206,8 +206,13 @@ if (
 ):
     raise SystemExit("The native Activity/Compose hierarchy must own Mila's app shell; WebView may only render the active browser page inside its dedicated host.")
 
-if source.count("MilaFeedbackHosts(") != 3:
-    raise SystemExit("Mila notifications must use one visible host in the active browser or modal-sheet window, never two at once.")
+if (
+    source.count("MilaFeedbackHosts(") != 2
+    or "feedbackHostContent(Modifier.matchParentSize().zIndex(50f))" not in source
+    or "feedbackHostContent(Modifier.fillMaxSize().zIndex(50f))" not in source
+    or "if (!keepModalSheetMounted &&" not in source
+):
+    raise SystemExit("Mila feedback must move one snackbar host between the modal and activity windows without overlapping during sheet exit.")
 if "onClick = {}" in source:
     raise SystemExit("The browser UI must not expose an inert click handler.")
 page_list_row = section("private fun PageListRow(", "private fun EmptyState(")
@@ -252,11 +257,8 @@ if re.search(r'TabSelectionAction\(\s*"Share"', profiles_sheet) or "shareableSel
     raise SystemExit("Bulk Share must not appear in Select Tabs; individual page sharing remains available elsewhere.")
 if 'Modifier.longPressReorderTarget(group, groupBounds)' not in profiles_sheet:
     raise SystemExit("Tab groups must support long-press drag-and-drop reordering.")
-if (
-    'controller.deleteTabGroup(group)' not in profiles_sheet
-    and 'controller.deleteTabGroup(groupToDelete)' not in profiles_sheet
-):
-    raise SystemExit("Tab groups must expose a working delete action.")
+if not re.search(r'controller\.deleteTabGroup\([^)]+\)', profiles_sheet):
+    raise SystemExit("Tab groups must expose a working delete action from their three-dot menu.")
 if 'TabSelectionAction("More", Icons.Default.MoreVert' in profiles_sheet or 'bulkMenuExpanded' in profiles_sheet:
     raise SystemExit("The selected-tabs overflow menu must be removed.")
 if 'Close all tabs in this profile?' in profiles_sheet or 'bulkCloseAction' in profiles_sheet:
@@ -267,6 +269,32 @@ if '"Profile tools"' in profile:
     raise SystemExit("The redundant Profile tools label must not appear above the profile name.")
 if "Modifier.size(MilaTokens.Space.dp5).background(profileAccent, CircleShape)" not in profile:
     raise SystemExit("The selected Profile More tools category must show its active-profile-accent dot.")
+# Cross-cutting Compose lifecycle contracts from the UI audit.
+if ".imePadding()" not in source or "import androidx.compose.foundation.layout.imePadding" not in source:
+    raise SystemExit("Edge-to-edge app content must consume IME insets so focused Settings/Tabs controls remain visible above the keyboard.")
+if (
+    "LaunchedEffect(controller.toastText, controller.toastActionLabel, controller.undoVersion)" not in source
+    or "if (result == SnackbarResult.ActionPerformed) controller.undoLastAction()" not in source
+    or "controller.undoVersion == displayedUndoVersion" not in source
+):
+    raise SystemExit("Toast and Undo events must share one serialized SnackbarHostState consumer without losing pending undo actions.")
+dialog_header = section("private fun MilaCompactDialog(", "@OptIn(ExperimentalMaterial3ExpressiveApi::class)")
+if 'contentDescription = "Done"' in dialog_header or "onClick = onDismissRequest" in dialog_header:
+    raise SystemExit("Compact dialog headers must not contain a checkmark action that calls the dismiss callback and cancels confirmation.")
+if (
+    "AddressToolbarLoadingFill(" not in address_toolbar
+    or "controller.tabPageProgress(tab.id)" in address_toolbar
+    or "addressSubmitHandled" not in address_toolbar
+    or "latestBeginAddressEditing" not in address_toolbar
+    or "view.setOnEditorActionListener" in address_toolbar
+    or "addressInput.post {" in address_toolbar
+):
+    raise SystemExit("Omnibox progress must be isolated from the toolbar recomposition scope, and native EditText focus/submit listeners must not double-fire or jump the cursor.")
+if (
+    "withFrameNanos { }" not in section("private fun SettingsScreen(", "private fun AppearanceSettingsContent(")
+    or "withFrameNanos { }" not in profiles_sheet
+):
+    raise SystemExit("Conditional Settings and Tabs search fields must be placed before invoking FocusRequester.")
 setting_switch = section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
 if (
     ".toggleable(" not in setting_switch
@@ -522,7 +550,7 @@ if (
 ):
     raise SystemExit("Inactive tabs/profiles must detach their Views from the active host while retaining the same WebView document and renderer instance.")
 address_toolbar = section("private fun AddressToolbar(", "private fun TabsCounterButton(")
-if "OmniboxLoadingIndicator(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
+if "AddressToolbarLoadingFill(" not in address_toolbar or "controller.activeOmniboxLoadingStyle" not in address_toolbar:
     raise SystemExit("Page loading progress must render inside the configured omnibox.")
 refresh_layout = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshLayout.kt").read_text(encoding="utf-8")
 refresh_tests = (ROOT / "app/src/test/java/com/milagro/browser/MilaPullRefreshDragStateTest.kt").read_text(encoding="utf-8")
@@ -543,6 +571,10 @@ if (
     or "MILA_PULL_REFRESH_THRESHOLD_DP = 80f" not in refresh_layout
     or "controller.isPullRefreshActive" not in source
     or "controller.pullToRefresh()" not in source
+    or "refreshing = controller.pageRefreshActive" not in source
+    or "private val onRefresh: () -> Boolean" not in refresh_layout
+    or "if (!refreshAccepted)" not in refresh_layout
+    or "fun pullToRefresh(): Boolean" not in controller
     or "FrameLayout(context)" not in refresh_layout
     or "MilaMorphIndicatorView(context)" in refresh_layout
     or "onPullProgress(gesture.displayFraction)" not in refresh_layout
@@ -560,6 +592,20 @@ if (
     or "expressiveIndicatorStateTracksPullOvershootAndReturnsToIdle" not in refresh_tests
 ):
     raise SystemExit("Pull-to-refresh must use Material 3 Expressive's contained morph, track native WebView drag progress, arbitrate top-edge gestures, and keep the WebView viewport stationary.")
+pull_probe_start = controller.index("private const val MILA_PULL_REFRESH_PROBE_SCRIPT")
+pull_probe_end = controller.index('""".trimIndent()', pull_probe_start)
+pull_probe = controller[pull_probe_start:pull_probe_end]
+indicator_semantics = morph_indicator[
+    morph_indicator.index(".semantics(mergeDescendants = true)"):
+    morph_indicator.index("val indicatorModifier")
+]
+if (
+    "if (contentConsumedThisGesture) return;" not in pull_probe
+    or "if (!contentConsumedThisGesture &&" not in pull_probe
+):
+    raise SystemExit("Pull-refresh probe must skip per-touchmove ancestor/computed-style checks after page content consumed the gesture.")
+if "state.distanceFraction" in indicator_semantics:
+    raise SystemExit("Pull-refresh drag progress must not invalidate accessibility semantics on every MotionEvent.")
 if "AnimatedContent(" in section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent("):
     raise SystemExit("The pull-refresh morph must remain on the browser surface, not the tabs toolbar.")
 refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]
@@ -720,12 +766,13 @@ if (
     or "val verticalPadding = MilaTokens.Space.dp10" not in design_system
     or "val contentGap = MilaTokens.Space.dp8" not in design_system
     or "HorizontalDivider(" not in dialog_component
-    or "Icons.Default.Check" not in dialog_component
-    or 'contentDescription = "Done"' not in dialog_component
+    or 'contentDescription = "Done"' in dialog_component
+    or "dismissButton?.invoke()" not in dialog_component
+    or "confirmButton()" not in dialog_component
     or "Icons.Default.Close" in dialog_component
     or "MilaThemeFactory.profileOverlay(" not in dialog_component
 ):
-    raise SystemExit("All compact popups must inherit the active profile overlay palette, shared dialog shape, Done action and separated footer.")
+    raise SystemExit("Compact dialogs must preserve explicit footer confirmation/cancellation and must not silently dismiss from a header checkmark.")
 if 'if (!controller.privateMode)' not in selection_panel:
     raise SystemExit("Private Mode must not offer profile-persistent Group, Save or Keep actions.")
 if "MilaIconOrb(" not in recent_panel or '"RESTORE"' not in recent_panel or "available to restore" not in recent_panel or "Restore most recently closed tab" not in recent_panel or "milaButtonAction(" not in recent_panel:
