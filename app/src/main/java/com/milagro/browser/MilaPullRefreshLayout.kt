@@ -35,6 +35,10 @@ internal fun milaPullRefreshDisplayFraction(adjustedDistancePx: Float, threshold
 
 internal fun milaPullRefreshMorphFraction(progress: Float): Float = progress.coerceIn(0f, 1f)
 
+/** Ordinary toolbar reloads must not impersonate a user-initiated pull gesture. */
+internal fun milaPullRefreshIndicatorSyncFraction(isRefreshing: Boolean, pullIndicatorOwned: Boolean): Float =
+    if (isRefreshing && pullIndicatorOwned) 1f else 0f
+
 /**
  * Native edge-pull recognizer for the active WebView. The page viewport never
  * moves; this host arbitrates top-edge touchscreen overscroll and forwards
@@ -62,13 +66,13 @@ internal class MilaPullRefreshLayout(
         addView(contentHost, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
-    fun syncRefreshing(value: Boolean) {
+    fun syncRefreshing(value: Boolean, pullIndicatorOwned: Boolean = value) {
         if (refreshing == value) return
         refreshing = value
         if (value) {
             gesture.cancel()
             activePointerId = MotionEvent.INVALID_POINTER_ID
-            onPullProgress(1f)
+            onPullProgress(milaPullRefreshIndicatorSyncFraction(value, pullIndicatorOwned))
         } else {
             onPullSettle()
         }
