@@ -1029,6 +1029,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                                 .heightIn(max = maxPopupHeight)
                                 .alpha(if (hasMeasuredPopup) 1f else 0f)
                                 .onGloballyPositioned { measuredPopupHeight = it.size.height }
+                                .semantics { contentDescription = "Mila compact page context menu" }
                                 .zIndex(1f),
                             shape = milaCorner(MilaTokens.Layout.ContextMenu.cornerRadius),
                             color = overlayScheme.surface,
@@ -7578,15 +7579,11 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         when (expandedGroup) {
             "Link" -> {
                 ContextMenuActionRow(
-                    actions = listOf(
+                    actions = listOfNotNull(
                         ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab() },
                         ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab() },
                         ContextMenuAction("Background", Icons.Default.OpenInBrowser) { controller.openContextInNewTab(background = true) },
-                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate() }
-                    )
-                )
-                ContextMenuActionRow(
-                    actions = listOfNotNull(
+                        ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate() },
                         context.linkLabel?.takeIf { it.isNotBlank() }?.let {
                             ContextMenuAction("Copy text", Icons.Default.ContentCopy) {
                                 controller.copyContextTextOrLink(copyText = true)
@@ -7651,7 +7648,7 @@ private data class ContextMenuAction(
 
 @Composable
 private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
-    actions.chunked(2).forEach { rowActions ->
+    actions.chunked(3).forEach { rowActions ->
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.ContextMenu.actionGap),
@@ -7678,7 +7675,7 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
                     onClick = action.onClick
                 )
             }
-            repeat(2 - rowActions.size) { Spacer(Modifier.weight(1f)) }
+            repeat(3 - rowActions.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
