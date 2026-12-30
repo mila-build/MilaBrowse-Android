@@ -1203,7 +1203,7 @@ if (
     or "MilaPillAction(" in section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
     or "MilaPillAction(" in section("private fun ToolIconAction(", "private fun ProfileManagerActionButton(")
     or "MilaPillAction(" in section("private fun ProfileManagerActionButton(", "private fun TabSelectionOrb(")
-    or "MilaProfileChip(" not in section("private fun ProfileSwitcherButton(", "private fun NewTabPage(")
+    or 'milaButtonAction("Switch profile:' not in section("private fun ProfileSwitcherButton(", "private fun NewTabPage(")
     or "MilaSettingAction(" in section("private fun SettingAction(", "private fun SettingActionHelpRow(")
     or "MilaCheckboxControl(" in section("private fun SettingCheckOption(", "private fun SettingsScreen(")
     or "LocalMilaUiDensity provides controller.interfaceDensity" not in source
@@ -1229,7 +1229,7 @@ if (
     or "TAB_PREVIEW_REFRESH_INTERVAL_MILLIS" in controller
     or "refreshActiveTabPreview" in controller
     or "capturePreview(view, latestTab)" not in controller
-    or "scheduleTabPreviewCapture(" not in controller_section("fun setPreviews(", "fun updateHomeQuickLinks(")
+    or "scheduleTabPreviewCapture(activeTabId, activeView, delayMillis = 0L)" not in controller_section("fun setPreviews(", "fun updateHomeQuickLinks(")
     or "thumbnailPath = null" in controller_section("override fun onPageStarted(", "override fun doUpdateVisitedHistory(")
 ):
     raise SystemExit("Opening Profiles must be immediate; preview capture must be one-shot and preserve the last thumbnail.")
