@@ -21,6 +21,7 @@ settings_tests = (ROOT / "app/src/test/java/com/milagro/browser/BrowserSettingsT
 adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_text(encoding="utf-8")
 smoke_test = (ROOT / "tools/rebuild-v1-smoke-test.sh").read_text(encoding="utf-8")
 feature_smoke_test = (ROOT / "tools/feature-ui-smoke-test.sh").read_text(encoding="utf-8")
+browser_activity = (ROOT / "app/src/main/java/com/milagro/browser/browser/BrowserActivity.kt").read_text(encoding="utf-8")
 colors_xml = (ROOT / "app/src/main/res/values/colors.xml").read_text(encoding="utf-8")
 styles_xml = (ROOT / "app/src/main/res/values/styles.xml").read_text(encoding="utf-8")
 advanced_download_manager = (ROOT / "download-manager/src/main/java/com/milagro/browser/download/AdvancedDownloadManager.kt").read_text(encoding="utf-8")
@@ -157,6 +158,17 @@ if 'padding(end = MilaTokens.Space.dp164)' in new_tab_header:
     raise SystemExit("The profile chip row must not reserve a fixed-width overlay for its action controls.")
 if 'ToolIconAction("Site information"' not in general:
     raise SystemExit("General More tools must retain current-page Site information.")
+browser_screen = section("private fun BrowserScreen(", "private fun TabGroupSwitcher(")
+if (
+    "class BrowserActivity : ComponentActivity()" not in browser_activity
+    or "setContent { MilaBrowseApp(controller = browser, activity = this) }" not in browser_activity
+    or "AndroidView(" not in browser_screen
+    or "MilaPullRefreshLayout(" not in browser_screen
+    or "NewTabPage(" not in browser_screen
+    or "SharedSheetContent(" not in source
+):
+    raise SystemExit("The native Activity/Compose hierarchy must own Mila's app shell; WebView may only render the active browser page inside its dedicated host.")
+
 if source.count("MilaFeedbackHosts(") != 3:
     raise SystemExit("Mila notifications must use one visible host in the active browser or modal-sheet window, never two at once.")
 if "onClick = {}" in source:
@@ -1086,9 +1098,11 @@ cache_clear = controller_section(
 if (
     "ioScope.launch" not in profile_delete
     or "scheduleWebViewDestroy(" not in profile_delete
-    or "handler.postDelayed({ clearOwnerAt(index + 1) }, 16L)" not in cache_clear
+    or "Handler(Looper.getMainLooper()).post {" not in cache_clear
+    or "view.clearCache(true)" not in cache_clear
+    or "webViewCacheClearInProgress = false" not in cache_clear
 ):
-    raise SystemExit("Profile deletion and multi-profile cache clearing must yield between expensive cleanup operations.")
+    raise SystemExit("Profile deletion and shared WebView cache clearing must be scheduled outside the tap handler and clear the shared cache only once.")
 
 if (
     "ioScope.launch" not in controller_section("fun openReaderMode()", "fun openSiteInformation()")
@@ -1112,7 +1126,7 @@ if (
     or "runnable.run()" in webview_batcher
     or "Handler(Looper.getMainLooper()).post { closeProfileDownloadEngine(id) }" not in profile_delete
     or "webViewUpdateHandler.postDelayed({ disposeNextWebViewBatch() }, 16L)" not in dispose
-    or "ioScope.launch { runCatching { previousPreview.delete() } }" not in controller
+    or "thumbnailPath = null" in controller_section("override fun onPageStarted(", "override fun doUpdateVisitedHistory(")
 ):
     raise SystemExit("Tap-critical work and Activity teardown must yield; old preview files must be removed on I/O.")
 
@@ -1235,13 +1249,18 @@ if (
 
 new_tab = section("private fun NewTabPage(", "private fun toolbarAddressDisplayText(")
 if (
-    "controller.showHomeQuickLinks" not in new_tab
-    or "controller.bookmarksForCurrentProfile()" not in new_tab
-    or "controller.showHomeRecentPages" not in new_tab
-    or "controller.historyForCurrentProfile()" not in new_tab
-    or "LazyColumn(" not in new_tab
+    "Box(" not in new_tab
+    or "contentAlignment = Alignment.Center" not in new_tab
+    or "SearchField(" not in new_tab
+    or 'placeholder = "Search with Mila Browse"' not in new_tab
+    or "R.drawable.mila_logo" not in new_tab
+    or any(label in new_tab for label in (
+        "Quick links", "Recently visited", "Bookmarks",
+        "bookmarksForCurrentProfile", "historyForCurrentProfile",
+        "controller.showHomeQuickLinks", "controller.showHomeRecentPages"
+    ))
 ):
-    raise SystemExit("New Tab must render configured bookmarks and recent pages in a scroll-safe layout.")
+    raise SystemExit("Mila Home must remain the clean, centered logo-and-search New Tab page; do not add a bookmarks/history dashboard.")
 
 context_menu = section("private fun PageContextMenuSheet(", "private data class ContextMenuAction(")
 context_menu_actions = section("private fun ContextMenuActionRow(", "@Composable\nprivate fun SiteInfoSheet(")
@@ -1267,7 +1286,7 @@ if (
     or "node_dimensions" not in feature_smoke_test
     or "POPUP_WIDTH_DP > 224 || POPUP_HEIGHT_DP > 136" not in feature_smoke_test
     or 'wait_for_text "More" page-context-menu-open 5' not in feature_smoke_test
-    or 'tap_desc "More" page-context-menu-show-more' not in feature_smoke_test
+    or 'tap_text "More" page-context-menu-show-more' not in feature_smoke_test
     or 'wait_for_text "Download" page-context-menu-expanded 5' not in feature_smoke_test
     or 'wait_for_text "Less" page-context-menu-expanded 5' not in feature_smoke_test
 ):
@@ -1311,5 +1330,14 @@ if (
     or "page-context-menu-compact.png" not in feature_smoke_test
 ):
     raise SystemExit("Tabs, Page tools and Settings must use responsive layouts and the build must produce fresh screenshots of the updated surfaces.")
+
+indicator_source = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshIndicator.kt").read_text(encoding="utf-8")
+if (
+    "MILA_PULL_REFRESH_INDICATOR_SIZE_DP = 40f" not in indicator_source
+    or "MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP = 50f" not in indicator_source
+    or ".height(MilaTokens.Space.dp50)" not in indicator_source
+    or ".size(MilaTokens.Space.dp40)" not in indicator_source
+):
+    raise SystemExit("Pull-to-refresh must use the requested 40 dp morph in a 50 dp overlay.")
 
 print("Settings categories, New Tab ownership, ad filtering, shared Protection/Do Not Track controls, default browser role and external app-link policy passed source guards.")

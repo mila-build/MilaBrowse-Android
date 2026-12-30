@@ -50,14 +50,24 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
+    fun expressiveMorphUsesFortyDpShapeInsideFiftyDpOverlay() {
+        assertEquals(40f, MILA_PULL_REFRESH_INDICATOR_SIZE_DP, 0f)
+        assertEquals(50f, MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP, 0f)
+        assertEquals(-40f, milaPullRefreshIndicatorOffsetDp(0f), 0f)
+        assertEquals(-15f, milaPullRefreshIndicatorOffsetDp(0.5f), 0f)
+        assertEquals(10f, milaPullRefreshIndicatorOffsetDp(1f), 0f)
+        assertEquals(10f, milaPullRefreshIndicatorOffsetDp(1.15f), 0f)
+    }
+
+    @Test
     fun expressiveContainedMorphTracksThePullAndUsesTheMaterialThresholdOffset() {
         assertEquals(0f, milaPullRefreshMorphFraction(0f), 0f)
         assertEquals(0.5f, milaPullRefreshMorphFraction(0.5f), 0f)
         assertEquals(1f, milaPullRefreshMorphFraction(1.15f), 0f)
-        assertEquals(-48f, milaPullRefreshIndicatorOffsetDp(0f), 0f)
-        assertEquals(-8f, milaPullRefreshIndicatorOffsetDp(0.5f), 0f)
-        assertEquals(32f, milaPullRefreshIndicatorOffsetDp(1f), 0f)
-        assertEquals(44f, milaPullRefreshIndicatorOffsetDp(1.15f), 0f)
+        assertEquals(-40f, milaPullRefreshIndicatorOffsetDp(0f), 0f)
+        assertEquals(-15f, milaPullRefreshIndicatorOffsetDp(0.5f), 0f)
+        assertEquals(10f, milaPullRefreshIndicatorOffsetDp(1f), 0f)
+        assertEquals(10f, milaPullRefreshIndicatorOffsetDp(1.15f), 0f)
     }
 
     @Test

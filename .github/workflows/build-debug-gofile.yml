@@ -15,6 +15,7 @@ on:
       - "gradle.properties"
       - "tools/feature-ui-smoke-test.sh"
       - "tools/validate-ui-contracts.py"
+      - "automation/**"
   workflow_dispatch:
 
 permissions:
@@ -79,6 +80,7 @@ jobs:
             echo "- Package: com.milagro.browser"
             echo "- Version: 0.52.0 (54)"
             echo "- Build: passed"
+            echo "- Device policy: no emulator/device startup"
             echo "- APK ZIP integrity: passed"
             echo "- Debug signature verification: passed"
             echo "- APK size: $(stat -c '%s' "$APK") bytes"
@@ -161,30 +163,25 @@ jobs:
           set -euo pipefail
           python3 tools/validate-ui-contracts.py 2>&1 | tee build-evidence/ui-source-contracts.log
 
-      - name: Enable KVM access for Android emulator
+      - name: Compile Espresso and Compose UI instrumentation tests
+        id: android-tests
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -e /dev/kvm ]]; then
-            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-            sudo udevadm control --reload-rules
-            sudo udevadm trigger --name-match=kvm
-          fi
+          ./gradlew --no-daemon --stacktrace --max-workers=2 :app:assembleDebugAndroidTest 2>&1 | tee build-evidence/gradle-android-test-compile.log
+          test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
-      - name: Run Android 15 WebView, Profiles and tab-retention smoke test
-        id: emulator
+      - name: Validate Appium and Maestro definitions without a device
+        id: mobile-automation
         continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 -cores 2
-          disable-linux-hw-accel: false
-          disable-animations: true
-          emulator-boot-timeout: 600
-          script: bash tools/feature-ui-smoke-test.sh "$GITHUB_WORKSPACE/app/build/outputs/apk/debug/app-debug.apk"
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check automation/appium/mila-home.mjs
+          ruby -e 'require "yaml"; docs = YAML.load_stream(File.read(ARGV[0])); abort "Invalid Maestro flow" unless docs.length == 2 && docs[0]["appId"] == "com.milagro.browser" && docs[1].is_a?(Array) && docs[1].any? { |step| step.key?("launchApp") } && docs[1].any? { |step| step.key?("assertVisible") }' automation/maestro/mila-home.yaml
+          echo "Appium source and Maestro YAML passed syntax/structure checks."
+          echo "Live Appium/Maestro device execution is intentionally not run in this no-device workflow."
 
       - name: Record verification outcomes
         if: always()
@@ -192,7 +189,8 @@ jobs:
         env:
           UNIT_OUTCOME: ${{ steps.unit-tests.outcome }}
           LINT_OUTCOME: ${{ steps.lint.outcome }}
-          EMULATOR_OUTCOME: ${{ steps.emulator.outcome }}
+          ANDROID_TEST_OUTCOME: ${{ steps.android-tests.outcome }}
+          MOBILE_AUTOMATION_OUTCOME: ${{ steps.mobile-automation.outcome }}
           UI_CONTRACT_OUTCOME: ${{ steps.ui-contracts.outcome }}
         run: |
           set -euo pipefail
@@ -203,7 +201,8 @@ jobs:
             echo "- Debug unit tests: ${UNIT_OUTCOME:-not run}"
             echo "- Android lint: ${LINT_OUTCOME:-not run}"
             echo "- UI source/layout contracts: ${UI_CONTRACT_OUTCOME:-not run}"
-            echo "- Android 15 page/profile/tab retention smoke test: ${EMULATOR_OUTCOME:-not run}"
+            echo "- Espresso/Compose instrumentation APK compile: ${ANDROID_TEST_OUTCOME:-not run} (compile only; no device run)"
+            echo "- Appium/Maestro definition validation: ${MOBILE_AUTOMATION_OUTCOME:-not run} (syntax/structure only; no device run)"
           } >> build-evidence/DEBUG_APK_REPORT.md
           {
             echo
@@ -212,7 +211,8 @@ jobs:
             echo "- Debug unit tests: ${UNIT_OUTCOME:-not run}"
             echo "- Android lint: ${LINT_OUTCOME:-not run}"
             echo "- UI source/layout contracts: ${UI_CONTRACT_OUTCOME:-not run}"
-            echo "- Android 15 page/profile/tab retention smoke test: ${EMULATOR_OUTCOME:-not run}"
+            echo "- Espresso/Compose instrumentation APK compile: ${ANDROID_TEST_OUTCOME:-not run} (compile only; no device run)"
+            echo "- Appium/Maestro definition validation: ${MOBILE_AUTOMATION_OUTCOME:-not run} (syntax/structure only; no device run)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK and build evidence to GitHub
@@ -222,6 +222,7 @@ jobs:
           name: MilaBrowse-v0.52.0-feature-debug
           path: |
             app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             build-evidence/
           if-no-files-found: warn
           compression-level: 6
@@ -232,11 +233,12 @@ jobs:
         env:
           UNIT_OUTCOME: ${{ steps.unit-tests.outcome }}
           LINT_OUTCOME: ${{ steps.lint.outcome }}
-          EMULATOR_OUTCOME: ${{ steps.emulator.outcome }}
+          ANDROID_TEST_OUTCOME: ${{ steps.android-tests.outcome }}
+          MOBILE_AUTOMATION_OUTCOME: ${{ steps.mobile-automation.outcome }}
           UI_CONTRACT_OUTCOME: ${{ steps.ui-contracts.outcome }}
         shell: bash
         run: |
-          if [[ "${UNIT_OUTCOME:-}" != "success" || "${LINT_OUTCOME:-}" != "success" || "${UI_CONTRACT_OUTCOME:-}" != "success" || "${EMULATOR_OUTCOME:-}" != "success" ]]; then
-            echo "The APK was built and uploaded, but one or more verification steps failed."
+          if [[ "${UNIT_OUTCOME:-}" != "success" || "${LINT_OUTCOME:-}" != "success" || "${UI_CONTRACT_OUTCOME:-}" != "success" || "${ANDROID_TEST_OUTCOME:-}" != "success" || "${MOBILE_AUTOMATION_OUTCOME:-}" != "success" ]]; then
+            echo "The APK was built and uploaded, but one or more no-device verification steps failed."
             exit 1
           fi
