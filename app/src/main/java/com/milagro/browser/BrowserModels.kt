@@ -72,13 +72,6 @@ internal fun shouldUseCustomWebContextMenuForTarget(
 internal fun normalizeInterfaceDensity(value: String?): String =
     value?.takeIf { it in setOf("Compact", "Comfortable", "Spacious") } ?: "Compact"
 
-internal fun shouldRefreshTabPreviewBeforeOpening(
-    privateMode: Boolean,
-    previewsEnabled: Boolean,
-    hasPage: Boolean,
-    previewIsFresh: Boolean
-): Boolean = !privateMode && previewsEnabled && hasPage && !previewIsFresh
-
 internal fun normalizeActionLabelMode(value: String?): String =
     value?.takeIf { it in setOf("Icons only", "Small labels") } ?: DEFAULT_ACTION_LABEL_MODE
 

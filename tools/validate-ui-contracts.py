@@ -1197,52 +1197,53 @@ if (
     raise SystemExit("Regular download cookie lookup, storage setup and first Fetch-manager creation must happen off the click path.")
 
 if (
-    "internal fun MilaPillAction(" not in component_engine
-    or "MilaPillAction(" not in section("private fun ProfileEditorPickerPill(", "@Composable\nprivate fun TabGroupBadge(")
-    or "MilaProfileChip(" not in section("private fun ProfileSwitcherButton(", "@Composable\nprivate fun NewTabPage(")
-    or "MilaProfileChip(" not in section("private fun ProfileMoreToolsContent(", "@Composable\nprivate fun MilaCenteredIconLabelContent(")
-    or "MilaPillAction(" not in section("private fun ToolIconAction(", "@Composable\nprivate fun ProfileManagerActionButton(")
-    or "MilaPillAction(" not in section("private fun ProfileToolActionRow(", "@Composable\nprivate fun CompactNavigationAction(")
-    or "MilaPillAction(" not in section("private fun ProfileManagerActionButton(", "@Composable\nprivate fun TabSelectionOrb(")
-    or "MilaSettingAction(" not in section("private fun SettingAction(", "@Composable\nprivate fun SettingActionHelpRow(")
-    or "MilaSettingAction(" not in component_engine
-    or "MilaCheckboxControl(" not in source
-    or "MilaCheckboxControl(" not in component_engine
-    or "LocalMilaAnimationsEnabled" not in design_system
-    or '"Orbs"' in component_engine
-    or '"On"' in component_engine
+    "internal fun MilaProfileChip(" not in component_engine
+    or "MilaPillAction(" not in section("private fun ContextMenuActionRow(", "private fun SiteInfoSheet(")
+    or "MilaPillAction(" in section("private fun ProfileEditorPickerPill(", "private fun TabGroupBadge(")
+    or "MilaPillAction(" in section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
+    or "MilaPillAction(" in section("private fun ToolIconAction(", "private fun ProfileManagerActionButton(")
+    or "MilaPillAction(" in section("private fun ProfileManagerActionButton(", "private fun TabSelectionOrb(")
+    or "MilaProfileChip(" not in section("private fun ProfileSwitcherButton(", "private fun NewTabPage(")
+    or "MilaSettingAction(" in section("private fun SettingAction(", "private fun SettingActionHelpRow(")
+    or "MilaCheckboxControl(" in section("private fun SettingCheckOption(", "private fun SettingsScreen(")
     or "LocalMilaUiDensity provides controller.interfaceDensity" not in source
-    or "LocalMilaUiDensity" not in component_engine
-    or "chipHeightSpacious" not in design_system
-    or "controlSpaciousMinHeight" not in design_system
-    or '"Spacious"' not in section("private fun AppearanceSettingsContent(", "@Composable\nprivate fun ScriptsScreen(")
-    or "animateColorAsState(" not in section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
-    or "animateColorAsState(" not in section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
+    or "LocalMilaAnimationsEnabled" not in design_system
 ):
-    raise SystemExit("Profile pills, New Tab selector, profile tools, settings controls and density must use the shared Mila component/token system.")
-profile_quick_actions = section("private fun ProfileMoreToolsContent(", "@Composable\nprivate fun MilaCenteredIconLabelContent(")
+    raise SystemExit("Profile selectors, editor controls, profile tools and settings must retain dedicated screen layouts.")
+
+profile_quick_actions = section("private fun ProfileMoreToolsContent(", "private fun MilaCenteredIconLabelContent(")
 if (
-    'label = "Stop"' not in profile_quick_actions
-    or 'label = "Pause"' not in profile_quick_actions
-    or 'label = "Clear Cache"' not in profile_quick_actions
-    or "stopCurrentPageLoadingFromProfileTools" not in profile_quick_actions
-    or "pauseCurrentPageMedia" not in controller
-    or "clearWebViewResourceCache" not in profile_quick_actions
-    or "WebView's resource cache is shared across profiles" not in profile_quick_actions
-    or "clearCurrentProfileWebViewCache" in controller
-    or "WebView cache cleared for all profiles" not in controller
+    'Triple("History", Icons.Default.History)' not in profile_quick_actions
+    or 'Triple("Downloads", Icons.Default.Download)' not in profile_quick_actions
+    or 'Triple("Stop loading", Icons.Default.Pause)' not in profile_quick_actions
+    or 'label = "Clear Cache"' in profile_quick_actions
+    or 'label = "Pause"' in profile_quick_actions
 ):
-    raise SystemExit("Profile More tools must expose Stop, Pause and transparent app-wide Clear Cache using Android's actual WebView cache scope.")
+    raise SystemExit("Profile More tools must retain its original category layout and place Stop loading in Activity.")
+
+open_profiles = controller_section("fun openProfiles()", "fun updateWebsiteJavaScriptEnabled(")
 if (
-    "shouldRefreshTabPreviewBeforeOpening(" not in controller
-    or "TAB_PREVIEW_REFRESH_INTERVAL_MILLIS = 6_000L" not in controller
+    "sheet = MilaSheet.PROFILES" not in open_profiles
+    or "refreshActiveTabPreview" in open_profiles
+    or "shouldRefreshTabPreviewBeforeOpening" in controller
+    or "TAB_PREVIEW_REFRESH_INTERVAL_MILLIS" in controller
+    or "refreshActiveTabPreview" in controller
+    or "capturePreview(view, latestTab)" not in controller
     or "scheduleTabPreviewCapture(" not in controller_section("fun setPreviews(", "fun updateHomeQuickLinks(")
-    or "capturePreview(view, latestTab) {" not in controller
     or "thumbnailPath = null" in controller_section("override fun onPageStarted(", "override fun doUpdateVisitedHistory(")
-    or "LocalMilaUiDensity" not in design_system
-    or "Spacious" not in models
 ):
-    raise SystemExit("Tab previews must be captured before opening, refreshed after idle/scroll and preserve the previous bitmap until replacement.")
+    raise SystemExit("Opening Profiles must be immediate; preview capture must be one-shot and preserve the last thumbnail.")
+
+new_tab = section("private fun NewTabPage(", "private fun toolbarAddressDisplayText(")
+if (
+    "controller.showHomeQuickLinks" not in new_tab
+    or "controller.bookmarksForCurrentProfile()" not in new_tab
+    or "controller.showHomeRecentPages" not in new_tab
+    or "controller.historyForCurrentProfile()" not in new_tab
+    or "LazyColumn(" not in new_tab
+):
+    raise SystemExit("New Tab must render configured bookmarks and recent pages in a scroll-safe layout.")
+
 context_menu = section("private fun PageContextMenuSheet(", "private data class ContextMenuAction(")
 context_menu_actions = section("private fun ContextMenuActionRow(", "@Composable\nprivate fun SiteInfoSheet(")
 context_menu_popup = section(

@@ -89,7 +89,6 @@ private const val MAX_SAVED_WEBVIEW_TABS = 12
 private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
 private const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
 private const val TAB_PERSIST_DEBOUNCE_MILLIS = 160L
-private const val TAB_PREVIEW_REFRESH_INTERVAL_MILLIS = 6_000L
 private const val CHROME_PULL_TO_REFRESH_SCROLL_COOL_OFF_MILLIS = 600L
 private data class PendingBrowserUndo(
     val message: String,
@@ -4250,36 +4249,6 @@ class BrowserController(
     }
 
     /**
-     * Queue a fresh snapshot of the visible page before the Profiles/tab grid opens.
-     * PixelCopy and JPEG persistence are asynchronous; the live page is never reloaded,
-     * recreated or switched away from to obtain this thumbnail.
-     */
-    fun refreshActiveTabPreview(onComplete: (() -> Unit)? = null) {
-        fun complete() { runCatching { onComplete?.invoke() } }
-        if (privateMode || !showTabPreviews || !activityResumed || screen != MilaScreen.BROWSER ||
-            sheet != MilaSheet.NONE
-        ) {
-            complete()
-            return
-        }
-        val tab = activeTab ?: run {
-            complete()
-            return
-        }
-        if (tab.url == "about:blank") {
-            complete()
-            return
-        }
-        val view = webViews[tab.id]
-        if (view == null || !view.isAttachedToWindow || view.width <= 0 || view.height <= 0) {
-            complete()
-            return
-        }
-        view.invalidate()
-        capturePreview(view, tab, onComplete)
-    }
-
-    /**
      * Refresh the lightweight tab thumbnail after page rendering or scrolling settles.
      * Each new scroll event replaces the previous callback, so a long scroll produces
      * one PixelCopy request instead of taking a screenshot on every movement.
@@ -4311,18 +4280,7 @@ class BrowserController(
             ) return@Runnable
 
             val latestTab = tabs.firstOrNull { it.id == tabId } ?: return@Runnable
-            capturePreview(view, latestTab) {
-                // Scroll and load callbacks can supersede this timer while PixelCopy
-                // is running. Only start the periodic timer when no newer capture
-                // request is already queued for this tab.
-                if (previewCaptureRunnables[tabId] == null) {
-                    scheduleTabPreviewCapture(
-                        tabId,
-                        view,
-                        delayMillis = TAB_PREVIEW_REFRESH_INTERVAL_MILLIS
-                    )
-                }
-            }
+            capturePreview(view, latestTab)
         }
         previewCaptureRunnables[tabId] = captureRunnable
         webViewUpdateHandler.postDelayed(captureRunnable, delayMillis.coerceAtLeast(0L))
@@ -7435,32 +7393,10 @@ class BrowserController(
     }
 
     fun openProfiles() {
-        // Thumbnails are refreshed during normal browsing. If the active page's
-        // stored image is missing or stale, capture it while the WebView is still
-        // unobscured and open the profile/tab manager only after that copy completes.
+        // Show Profiles immediately; preview capture happens asynchronously
+        // while browsing and never holds the toolbar click path.
         screen = MilaScreen.BROWSER
-        val tab = activeTab
-        val previewFile = tab?.thumbnailPath?.let(::File)
-        val previewAge = previewFile?.takeIf { it.isFile }?.let {
-            (System.currentTimeMillis() - it.lastModified()).coerceAtLeast(0L)
-        }
-        val previewIsFresh = previewAge != null &&
-            previewAge <= TAB_PREVIEW_REFRESH_INTERVAL_MILLIS
-        val shouldRefreshBeforeOpening = shouldRefreshTabPreviewBeforeOpening(
-            privateMode = privateMode,
-            previewsEnabled = showTabPreviews,
-            hasPage = tab != null && tab.url != "about:blank",
-            previewIsFresh = previewIsFresh == true
-        )
-        if (!shouldRefreshBeforeOpening) {
-            sheet = MilaSheet.PROFILES
-            return
-        }
-        refreshActiveTabPreview {
-            if (screen == MilaScreen.BROWSER && sheet == MilaSheet.NONE) {
-                sheet = MilaSheet.PROFILES
-            }
-        }
+        sheet = MilaSheet.PROFILES
     }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {
