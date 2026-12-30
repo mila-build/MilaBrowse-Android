@@ -1253,6 +1253,13 @@ if (
     or "MilaTokens.Layout.ContextMenu.actionHeight" not in context_menu_actions
     or "MilaTokens.Space.dp48" in context_menu_actions
     or "MilaTokens.Space.dp14" in context_menu_actions
+    or "actions.chunked(3)" not in context_menu_actions
+    or "repeat(3 - rowActions.size)" not in context_menu_actions
+    or "MilaTokens.Space.dp240" not in design_system
+    or 'contentDescription = "Mila compact page context menu"' not in context_menu_popup
+    or "node_dimensions" not in feature_smoke_test
+    or "POPUP_WIDTH_DP" not in feature_smoke_test
+    or "POPUP_HEIGHT_DP" not in feature_smoke_test
 ):
     raise SystemExit("The anchored page context menu must stay compact, use shared Mila pill actions and resolve its popup/action metrics from the common token set.")
 
