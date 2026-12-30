@@ -6120,7 +6120,7 @@ private fun ProfileMoreToolsContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    val groups = listOf("Scripts", "Privacy", "Saved", "Activity", "Protection", "Do Not Track")
+    val groups = remember { listOf("Scripts", "Privacy", "Saved", "Activity", "Protection", "Do Not Track") }
     var expandedGroup by rememberSaveable { mutableStateOf("") }
     val profileAccent = LocalMilaProfileAccent.current
     val currentLocale = LocalConfiguration.current.locales[0]
@@ -6145,14 +6145,16 @@ private fun ProfileMoreToolsContent(
         "Do Not Track" -> emptyList()
         else -> emptyList()
     }
-    val icons = mapOf(
+    val icons = remember {
+        mapOf(
         "Scripts" to Icons.Default.Code,
         "Privacy" to Icons.Default.Lock,
         "Saved" to Icons.Default.BookmarkBorder,
         "Activity" to Icons.Default.History,
         "Protection" to Icons.Default.Security,
         "Do Not Track" to Icons.Default.VisibilityOff
-    )
+        )
+    }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7)) {
         Text(
@@ -6679,21 +6681,48 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     val tabSearchKeyboardController = LocalSoftwareKeyboardController.current
     val activeProfile = controller.activeProfile
     val profileAccent = LocalMilaProfileAccent.current
-    val profileTabs = controller.tabsForCurrentProfile()
-    val recentlyClosed = controller.recentlyClosedForCurrentProfile()
-    val groupNames = profileTabs.mapNotNull { it.groupName }.distinct()
-    val selectedTabItems = profileTabs.filter { it.id in selectedTabIds }
-    val bookmarkableSelectedTabCount = selectedTabItems.count { tab ->
-        tab.url != "about:blank" && controller.bookmarks.none {
-            it.profileId == tab.profileId && it.url == tab.url
+    val profileTabs by remember(controller.activeProfileId) {
+        derivedStateOf { controller.tabsForCurrentProfile() }
+    }
+    val recentlyClosed by remember(controller.activeProfileId) {
+        derivedStateOf { controller.recentlyClosedForCurrentProfile() }
+    }
+    val groupNames by remember(profileTabs) {
+        derivedStateOf { profileTabs.mapNotNull { it.groupName }.distinct() }
+    }
+    val selectedTabItems by remember(profileTabs) {
+        derivedStateOf { profileTabs.filter { it.id in selectedTabIds } }
+    }
+    val bookmarkableSelectedTabCount by remember(profileTabs) {
+        derivedStateOf {
+            selectedTabItems.count { tab ->
+                tab.url != "about:blank" && controller.bookmarks.none {
+                    it.profileId == tab.profileId && it.url == tab.url
+                }
+            }
         }
     }
-    val hasGroupedSelectedTabs = selectedTabItems.any { it.groupName != null }
-    val orderedProfileTabs = orderPinnedTabsFirst(profileTabs, controller.activeProfileId)
-    val visibleTabs = if (showRecentlyClosed) {
-        recentlyClosed.filter { tab -> tabSearchQuery.isBlank() || tab.title.contains(tabSearchQuery, true) || tab.url.contains(tabSearchQuery, true) }
-    } else {
-        filterBrowserTabs(orderedProfileTabs, tabSearchQuery, selectedGroup.takeIf { it != "All" })
+    val hasGroupedSelectedTabs by remember(profileTabs) {
+        derivedStateOf { selectedTabItems.any { it.groupName != null } }
+    }
+    val orderedProfileTabs by remember(profileTabs) {
+        derivedStateOf { orderPinnedTabsFirst(profileTabs, controller.activeProfileId) }
+    }
+    val visibleTabs by remember(profileTabs, recentlyClosed) {
+        derivedStateOf {
+            if (showRecentlyClosed) {
+                recentlyClosed.filter { tab ->
+                    tabSearchQuery.isBlank() || tab.title.contains(tabSearchQuery, true) ||
+                        tab.url.contains(tabSearchQuery, true)
+                }
+            } else {
+                filterBrowserTabs(
+                    orderedProfileTabs,
+                    tabSearchQuery,
+                    selectedGroup.takeIf { it != "All" }
+                )
+            }
+        }
     }
     LaunchedEffect(controller.activeProfileId) {
         selectedTabIds.clear()
@@ -7327,16 +7356,18 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                 if (showRecentlyClosed) Icons.Default.History else Icons.Default.Tab
             )
         } else {
-            val tabSections: List<Pair<String?, List<BrowserTab>>> = if (showRecentlyClosed) {
-                listOf(null to visibleTabs)
-            } else {
-                val groupedTabs: Map<String?, List<BrowserTab>> = visibleTabs.groupBy { tab ->
-                    tab.groupName?.takeIf { it.isNotBlank() }
-                }
-                buildList {
-                    groupedTabs[null]?.takeIf { it.isNotEmpty() }?.let { add(null to it) }
-                    groupedTabs.forEach { (groupName, members) ->
-                        if (groupName != null && members.isNotEmpty()) add(groupName to members)
+            val tabSections = remember(showRecentlyClosed, visibleTabs) {
+                if (showRecentlyClosed) {
+                    listOf(null to visibleTabs)
+                } else {
+                    val groupedTabs: Map<String?, List<BrowserTab>> = visibleTabs.groupBy { tab ->
+                        tab.groupName?.takeIf { it.isNotBlank() }
+                    }
+                    buildList {
+                        groupedTabs[null]?.takeIf { it.isNotEmpty() }?.let { add(null to it) }
+                        groupedTabs.forEach { (groupName, members) ->
+                            if (groupName != null && members.isNotEmpty()) add(groupName to members)
+                        }
                     }
                 }
             }
