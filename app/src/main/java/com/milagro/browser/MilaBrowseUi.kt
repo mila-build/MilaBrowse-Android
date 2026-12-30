@@ -6557,7 +6557,7 @@ private fun TabSelectionOrb(
     onToggleSelection: () -> Unit
 ) {
     Box(
-        modifier = Modifier.size(MilaTokens.Space.dp40)
+        modifier = Modifier.size(MilaTokens.Space.dp40).clip(CircleShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = if (isSelected) "Deselect tab" else "Select tab"
                 role = Role.Checkbox

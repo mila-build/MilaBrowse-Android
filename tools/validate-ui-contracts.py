@@ -169,6 +169,7 @@ if (
     ".clickable(" not in design_system
     or ".clip(CircleShape).milaButtonAction(" not in source
     or "Modifier.size(MilaTokens.Space.dp46).clip(CircleShape).milaButtonAction(" not in source
+    or ".size(MilaTokens.Space.dp40).clip(CircleShape)" not in section("private fun TabSelectionOrb(", "private fun TabSelectionAction(")
 ):
     raise SystemExit("Shared button feedback must be bounded by the actual control shape, including palette swatches.")
 profile_action = section("private fun ProfileManagerActionButton(", "private fun TabSelectionOrb(")
