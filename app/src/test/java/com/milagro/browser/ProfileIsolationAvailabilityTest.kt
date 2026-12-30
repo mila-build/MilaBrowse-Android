@@ -1,5 +1,6 @@
 package com.milagro.browser
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +32,18 @@ class ProfileIsolationAvailabilityTest {
     }
 
     @Test
+    fun personalProfileCanStillBeEditedWhenMultiProfileWebViewIsUnavailable() {
+        assertTrue(canEditProfile(personal, multiProfileAvailable = false))
+    }
+
+    @Test
+    fun secondaryProfileEditingStillRequiresMultiProfileWebView() {
+        assertFalse(canEditProfile(secondary, multiProfileAvailable = false))
+        assertTrue(canEditProfile(secondary, multiProfileAvailable = true))
+        assertFalse(canEditProfile(null, multiProfileAvailable = false))
+    }
+
+    @Test
     fun siteDataCannotFallBackToPersonalStorageForAnUnavailableSecondaryProfile() {
         assertFalse(canAccessProfileStorage(secondary, multiProfileAvailable = false))
         assertTrue(canAccessProfileStorage(personal, multiProfileAvailable = false))
@@ -40,6 +53,34 @@ class ProfileIsolationAvailabilityTest {
     fun siteDataUsesTheSelectedNamedProfileWhenMultiProfileIsAvailable() {
         assertTrue(canAccessProfileStorage(secondary, multiProfileAvailable = true))
         assertFalse(canAccessProfileStorage(null, multiProfileAvailable = true))
+    }
+
+    @Test
+    fun cacheClearUsesOneDefaultStoreWithoutMultiProfileSupport() {
+        assertEquals(listOf(null), webProfileCacheOwnersToClear(
+            profiles = listOf(personal, secondary),
+            multiProfileAvailable = false
+        ))
+    }
+
+    @Test
+    fun cacheClearUsesOneOwnerForEachDistinctNamedProfileStore() {
+        val duplicateStore = secondary.copy(id = "work-copy", webProfileName = secondary.webProfileName)
+        assertEquals(
+            listOf(personal, secondary),
+            webProfileCacheOwnersToClear(
+                profiles = listOf(personal, secondary, duplicateStore),
+                multiProfileAvailable = true
+            )
+        )
+    }
+
+    @Test
+    fun cacheClearFallsBackToDefaultStoreWhenNoProfilesAreLoaded() {
+        assertEquals(listOf(null), webProfileCacheOwnersToClear(
+            profiles = emptyList(),
+            multiProfileAvailable = true
+        ))
     }
 
     @Test

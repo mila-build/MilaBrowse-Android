@@ -29,4 +29,53 @@ class GoogleOAuthRoutingTest {
         assertFalse(isHttpOrHttpsUrl("not a URL"))
         assertFalse(isHttpOrHttpsUrl("https:///missing-host"))
     }
+
+    @Test
+    fun googleAccountEndpointIsIdentifiedForPrivacyAndFilterExemptions() {
+        assertTrue(isGoogleOAuthUrl("https://accounts.google.com/"))
+        assertTrue(isGoogleOAuthUrl("https://accounts.google.com/o/oauth2/v2/auth?client_id=test"))
+        assertTrue(isGoogleOAuthUrl("https://accounts.google.com/signin/v2/identifier"))
+        assertTrue(isGoogleOAuthUrl("http://accounts.google.com/ServiceLogin"))
+    }
+
+    @Test
+    fun normalGooglePagesAndLookalikeHostsStayInMilaWebView() {
+        assertFalse(isGoogleOAuthUrl("https://www.google.com/search?q=mila"))
+        assertFalse(isGoogleOAuthUrl("https://google.com/"))
+        assertFalse(isGoogleOAuthUrl("https://accounts.google.com.attacker.example/"))
+        assertFalse(isGoogleOAuthUrl("https://notaccounts.google.com/"))
+        assertFalse(isGoogleOAuthUrl("mailto:accounts.google.com"))
+    }
+
+    @Test
+    fun googleAccountRequestsDoNotReceiveDoNotTrackOverrides() {
+        assertTrue(doNotTrackRequestHeaders(enabled = true).containsKey("DNT"))
+        assertTrue(doNotTrackRequestHeaders(enabled = true, rawUrl = "https://example.com/").containsKey("DNT"))
+        assertTrue(doNotTrackRequestHeaders(enabled = true, rawUrl = "https://accounts.google.com/signin").isEmpty())
+        assertTrue(doNotTrackRequestHeaders(enabled = false, rawUrl = "https://example.com/").isEmpty())
+    }
+
+    @Test
+    fun googleIdentityResourcesBypassOnlyTheRelevantAdFilterRules() {
+        assertTrue(shouldBypassGoogleOAuthResourceBlocking(
+            "https://accounts.google.com/gsi/iframe/select",
+            "https://example.com/login"
+        ))
+        assertTrue(shouldBypassGoogleOAuthResourceBlocking(
+            "https://www.gstatic.com/identity/gsi/client",
+            "https://example.com/login"
+        ))
+        assertTrue(shouldBypassGoogleOAuthResourceBlocking(
+            "https://oauth2.googleapis.com/token",
+            "https://accounts.google.com/"
+        ))
+        assertFalse(shouldBypassGoogleOAuthResourceBlocking(
+            "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js",
+            "https://example.com/"
+        ))
+        assertFalse(shouldBypassGoogleOAuthResourceBlocking(
+            "https://cdn.example.com/login.js",
+            "https://example.com/"
+        ))
+    }
 }

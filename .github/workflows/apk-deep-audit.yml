@@ -5,9 +5,13 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/apk-deep-audit.yml"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
       - "app/src/main/**"
       - "tools/browser-fixtures/**"
       - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/gradle-with-plugin-resolution-retry.sh"
   workflow_dispatch:
 
 permissions:
@@ -32,16 +36,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Download and verify the current v0.47.0 release APK
+      - name: Download and verify the current v0.48.0 release APK
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p audit-input audit-output
-          APK="audit-input/MilaBrowse-v0.47.0-release-signed.apk"
+          APK="audit-input/MilaBrowse-v0.48.0-release-signed.apk"
           curl --fail --location --retry 3 \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v0.47.0/MilaBrowse-v0.47.0-release-signed.apk" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v0.48.0/MilaBrowse-v0.48.0-release-signed.apk" \
             --output "$APK"
-          expected="dfcf2ac542cabfff0c743e936839b40f27b459fa29db47c28590c82f55f826fe"
+          expected="b3b8ed259ae6759a7225e8bb35132df40ba00a90f22338c7db4558fbd3410c05"
           actual="$(sha256sum "$APK" | awk '{print $1}')"
           test "$actual" = "$expected"
           unzip -t "$APK" > audit-output/APK_ZIP_TEST.txt
@@ -67,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f \
-            audit-input/MilaBrowse-v0.47.0-release-signed.apk \
+            audit-input/MilaBrowse-v0.48.0-release-signed.apk \
             -o audit-output/apktool \
             > audit-output/apktool.log 2>&1
           test -s audit-output/apktool/AndroidManifest.xml
@@ -81,7 +85,7 @@ jobs:
           JAVA_OPTS="-Xmx5g" "$RUNNER_TEMP/jadx-1.5.7/bin/jadx" \
             --show-bad-code --no-res \
             -d audit-output/jadx \
-            audit-input/MilaBrowse-v0.47.0-release-signed.apk \
+            audit-input/MilaBrowse-v0.48.0-release-signed.apk \
             > audit-output/jadx.log 2>&1
           jadx_exit=$?
           set -e
@@ -96,21 +100,18 @@ jobs:
           find audit-output/apktool/smali -type f -name '*.smali' | wc -l \
             > audit-output/SMALI_FILE_COUNT.txt
 
-      - name: Search the decompiled app for browser, IME and delayed layout hooks
+      - name: Search the decompiled app for browser and navigation hooks
         shell: bash
         run: |
           set -euo pipefail
           SEARCH_ROOT="audit-output/jadx/sources"
           {
-            echo "# Decompiled WebView / IME / navigation symbol search"
+            echo "# Decompiled WebView / navigation symbol search"
             echo
             for pattern in \
               "visualViewport" \
               "innerHeight" \
               "safeDrawing" \
-              "imePadding" \
-              "SOFT_INPUT_ADJUST_RESIZE" \
-              "setSoftInputMode" \
               "onApplyWindowInsets" \
               "postDelayed" \
               "evaluateJavascript" \
@@ -130,9 +131,9 @@ jobs:
         shell: bash
         run: |
           {
-            echo "# Mila Browse v0.47.0 APK forensic audit"
+            echo "# Mila Browse v0.48.0 APK forensic audit"
             echo
-            echo "- Package/version: com.milagro.browser / 0.47.0 (versionCode 49)"
+            echo "- Package/version: com.milagro.browser / 0.48.0 (versionCode 50)"
             echo "- Source APK SHA-256: $(cat audit-output/APK_SHA256.txt 2>/dev/null || echo unavailable)"
             echo "- APK ZIP integrity: $(test -s audit-output/APK_ZIP_TEST.txt && echo passed || echo unavailable)"
             echo "- Apktool decode: $(test -s audit-output/apktool/AndroidManifest.xml && echo passed || echo failed)"
@@ -147,7 +148,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.47.0-apk-decompilation-audit
+          name: MilaBrowse-v0.48.0-apk-decompilation-audit
           path: audit-output/
           if-no-files-found: warn
           compression-level: 6
@@ -166,6 +167,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - name: Install candidate Android SDK
         shell: bash
@@ -195,16 +197,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p candidate-input candidate-audit
-          gradle --no-daemon --stacktrace :app:assembleRelease 2>&1 | tee candidate-audit/gradle-candidate-build.log
+          bash tools/gradle-with-plugin-resolution-retry.sh candidate-audit/gradle-candidate-build.log :app:assembleRelease
           APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$APK"
-          cp "$APK" candidate-input/MilaBrowse-v0.48.0-release-unsigned.apk
-          unzip -t candidate-input/MilaBrowse-v0.48.0-release-unsigned.apk > candidate-audit/CANDIDATE_APK_ZIP_TEST.txt
+          cp "$APK" candidate-input/MilaBrowse-v0.52.0-release-unsigned.apk
+          unzip -t candidate-input/MilaBrowse-v0.52.0-release-unsigned.apk > candidate-audit/CANDIDATE_APK_ZIP_TEST.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > candidate-audit/CANDIDATE_APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='50' versionName='0.48.0'" candidate-audit/CANDIDATE_APK_BADGING.txt
-          sha256sum candidate-input/MilaBrowse-v0.48.0-release-unsigned.apk > candidate-audit/CANDIDATE_APK_SHA256.txt
-          stat -c '%n %s bytes' candidate-input/MilaBrowse-v0.48.0-release-unsigned.apk > candidate-audit/CANDIDATE_APK_SIZE.txt
-          unzip -j candidate-input/MilaBrowse-v0.48.0-release-unsigned.apk 'classes*.dex' -d candidate-audit/dex >/dev/null
+          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" candidate-audit/CANDIDATE_APK_BADGING.txt
+          sha256sum candidate-input/MilaBrowse-v0.52.0-release-unsigned.apk > candidate-audit/CANDIDATE_APK_SHA256.txt
+          stat -c '%n %s bytes' candidate-input/MilaBrowse-v0.52.0-release-unsigned.apk > candidate-audit/CANDIDATE_APK_SIZE.txt
+          unzip -j candidate-input/MilaBrowse-v0.52.0-release-unsigned.apk 'classes*.dex' -d candidate-audit/dex >/dev/null
           find candidate-audit/dex -type f -name '*.dex' -printf '%f %s bytes\n' > candidate-audit/CANDIDATE_DEX_INVENTORY.txt
 
       - name: Download JADX and Apktool
@@ -220,11 +222,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f             candidate-input/MilaBrowse-v0.48.0-release-unsigned.apk             -o candidate-audit/apktool             > candidate-audit/apktool.log 2>&1
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f             candidate-input/MilaBrowse-v0.52.0-release-unsigned.apk             -o candidate-audit/apktool             > candidate-audit/apktool.log 2>&1
           test -s candidate-audit/apktool/AndroidManifest.xml
           test -d candidate-audit/apktool/smali
           set +e
-          JAVA_OPTS="-Xmx5g" "$RUNNER_TEMP/jadx-1.5.7/bin/jadx"             --show-bad-code --no-res             -d candidate-audit/jadx             candidate-input/MilaBrowse-v0.48.0-release-unsigned.apk             > candidate-audit/jadx.log 2>&1
+          JAVA_OPTS="-Xmx5g" "$RUNNER_TEMP/jadx-1.5.7/bin/jadx"             --show-bad-code --no-res             -d candidate-audit/jadx             candidate-input/MilaBrowse-v0.52.0-release-unsigned.apk             > candidate-audit/jadx.log 2>&1
           jadx_exit=$?
           set -e
           printf '%s\n' "$jadx_exit" > candidate-audit/JADX_EXIT_CODE.txt
@@ -232,24 +234,24 @@ jobs:
           find candidate-audit/jadx/sources -type f -name '*.java' | wc -l > candidate-audit/JADX_SOURCE_COUNT.txt
           find candidate-audit/apktool/smali -type f -name '*.smali' | wc -l > candidate-audit/SMALI_FILE_COUNT.txt
 
-      - name: Inspect candidate browser, IME, popup and isolation call paths
+      - name: Inspect candidate browser, popup and isolation call paths
         shell: bash
         run: |
           set -euo pipefail
           ROOT="candidate-audit/jadx/sources"
           {
-            echo "# v0.48.0 candidate binary symbol inspection"
+            echo "# v0.52.0 candidate binary symbol inspection"
             echo
-            for pattern in               "MilaBrowseInsets"               "imePadding"               "visualViewport"               "innerHeight"               "onPermissionRequestCanceled"               "onCreateWindow"               "onCloseWindow"               "WebViewTransport"               "setOnApplyWindowInsetsListener"               "downloadPrivateFile"               "mila-private-downloads"               "isCurrentPermissionRequestResult"               "restoreToolbarDefaults"; do
+            for pattern in               "MilaBrowseInsets"               "visualViewport"               "innerHeight"               "onPermissionRequestCanceled"               "onCreateWindow"               "onCloseWindow"               "WebViewTransport"               "downloadPrivateFile"               "mila-private-downloads"               "isCurrentPermissionRequestResult"               "restoreToolbarDefaults"; do
               echo "## $pattern"
               grep -RIn --include='*.java' -- "$pattern" "$ROOT" || true
               echo
             done
           } > candidate-audit/CANDIDATE_BINARY_SYMBOL_REVIEW.md
           {
-            echo "# Mila Browse v0.48.0 candidate APK forensic report"
+            echo "# Mila Browse v0.52.0 candidate APK forensic report"
             echo
-            echo "- Package/version: com.milagro.browser / 0.48.0 (versionCode 50)"
+            echo "- Package/version: com.milagro.browser / 0.52.0 (versionCode 54)"
             echo "- ZIP integrity: passed"
             echo "- Apktool: decoded manifest, resources and smali"
             echo "- Smali files: $(cat candidate-audit/SMALI_FILE_COUNT.txt)"
@@ -264,7 +266,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.48.0-candidate-apk-decompilation
+          name: MilaBrowse-v0.52.0-candidate-apk-decompilation
           path: |
             candidate-input/
             candidate-audit/

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mila upload chooser fixture — NO_FILES_SELECTED</title>
+  <style>
+    body{font:16px/1.5 sans-serif;padding:20px}
+    label{display:block;margin:22px 0 8px;padding:14px;border:1px solid #888;border-radius:12px}
+    input{display:block;margin:8px 0 18px}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>UPLOAD_FORM_READY</h1>
+    <p>This local page checks Android WebView's single-file and multi-file chooser callbacks.</p>
+    <label for="single">Choose single upload</label>
+    <input id="single" type="file" accept="*/*">
+    <label for="multiple">Choose multiple uploads</label>
+    <input id="multiple" type="file" accept="*/*" multiple>
+    <pre id="selection">NO_FILES_SELECTED</pre>
+  </main>
+  <script>
+    const uploadIds = ["single", "multiple"];
+    function refreshUploadState() {
+      const selected = uploadIds.flatMap(id =>
+        Array.from(document.getElementById(id).files || [])
+      );
+      const hasSelection = selected.length > 0;
+      document.title = "Mila upload chooser fixture — " +
+        (hasSelection ? "FILES_SELECTED" : "NO_FILES_SELECTED");
+      document.getElementById("selection").textContent = hasSelection
+        ? selected.map(file => file.name + "|" + file.type + "|" + file.size).join("\n")
+        : "NO_FILES_SELECTED";
+    }
+    for (const id of uploadIds) {
+      document.getElementById(id).addEventListener("change", refreshUploadState);
+    }
+    window.addEventListener("focus", refreshUploadState);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshUploadState();
+    });
+    refreshUploadState();
+  </script>
+</body>
+</html>

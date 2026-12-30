@@ -1,0 +1,13 @@
+appId: com.milagro.browser
+---
+- launchApp
+- assertVisible: "Mila Browse"
+- assertVisible: "More tools"
+- assertVisible: "Tabs, 1 open"
+- assertNotVisible: "Quick links"
+- assertNotVisible: "Recently visited"
+- assertNotVisible: "Bookmarks"
+- tapOn: "Tabs, 1 open"
+- assertVisible: "Profiles"
+- back
+- assertVisible: "Mila Browse"

@@ -1,6 +1,7 @@
 package com.milagro.browser.browser
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.os.Handler
@@ -16,14 +17,20 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
 import com.milagro.browser.MilaBrowseApp
+import com.milagro.browser.resolveMilaDarkMode
 import android.webkit.WebStorage
 import android.webkit.WebViewDatabase
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 
 private fun configureMilaWindow(activity: ComponentActivity) {
-    val darkMode = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
-        .getBoolean("darkMode", false)
+    val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
+    val legacyMode = if (prefs.getBoolean("darkMode", false)) "Dark" else "Light"
+    val themeMode = prefs.getString("themeMode", legacyMode)
+        ?.takeIf { it in setOf("System", "Light", "Dark") } ?: legacyMode
+    val systemIsDark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val darkMode = resolveMilaDarkMode(themeMode, systemIsDark)
     val window = activity.window
     // Preserve the recovered launcher splash/window background until Compose paints
     // the app's opaque surface; replacing it here would hide the centred Mila mark.
@@ -54,8 +61,23 @@ class BrowserActivity : ComponentActivity() {
             filePicker.launch(intent)
         }
         controller = browser
-        intent?.let { applyIncomingIntent(it, browser) }
+        if (savedInstanceState != null) {
+            browser.restoreWebViewStates(savedInstanceState)
+        } else {
+            intent?.let { applyIncomingIntent(it, browser) }
+        }
         setContent { MilaBrowseApp(controller = browser, activity = this) }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        configureMilaWindow(this)
+        controller?.updateSystemThemeIfNeeded()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        controller?.saveWebViewStates(outState)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
@@ -66,6 +88,11 @@ class BrowserActivity : ComponentActivity() {
     override fun onPause() {
         controller?.onActivityPaused()
         super.onPause()
+    }
+
+    override fun onUserLeaveHint() {
+        controller?.enterPictureInPictureIfPlaying()
+        super.onUserLeaveHint()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -99,7 +126,10 @@ class BrowserActivity : ComponentActivity() {
 
 
     override fun onDestroy() {
-        if (isFinishing) controller?.dispose()
+        // A destroyed Activity will not hand its controller to the replacement
+        // instance. Dispose on every teardown, including system-driven recreation,
+        // so old WebViews cannot remain attached to a dead Activity.
+        controller?.dispose()
         controller = null
         super.onDestroy()
     }
@@ -110,10 +140,9 @@ class PrivateBrowserActivity : ComponentActivity() {
     private lateinit var filePicker: ActivityResultLauncher<Intent>
     private var initializationStarted = false
     private var privateStartupCompleted = false
+    private var privateStartupGeneration = 0L
+    private var privateStartupTimeout: Runnable? = null
     private val privateStartupHandler = Handler(Looper.getMainLooper())
-    private val privateStartupTimeout = Runnable {
-        failPrivateStartup("Private website-data cleanup did not finish. Close this screen and try Private Mode again.")
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,34 +150,67 @@ class PrivateBrowserActivity : ComponentActivity() {
         filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             controller?.onFilePickerResult(result.resultCode, result.data)
         }
+        beginFreshPrivateSession()
+    }
+
+    /**
+     * A singleTask Activity can receive a new private-launch Intent without being
+     * recreated. Treat every launch as a new session: dispose the old in-memory
+     * controller, clear this process's isolated WebView store, and only then
+     * construct a new controller/WebView.
+     */
+    private fun beginFreshPrivateSession() {
+        val generation = ++privateStartupGeneration
+        privateStartupCompleted = false
+        initializationStarted = false
+        privateStartupHandler.removeCallbacksAndMessages(null)
+        privateStartupTimeout = null
 
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
-            showPrivateModeUnavailable("Private browsing requires Android 9 or newer for an isolated WebView data directory.")
+            failPrivateStartup(
+                "Private browsing requires Android 9 or newer for an isolated WebView data directory.",
+                generation
+            )
             return
         }
 
         showPrivateSessionStartup()
-        // The :private process has its own WebView data-directory suffix. Require the
-        // comprehensive AndroidX deletion API before creating the first WebView;
-        // providers that cannot clear all site data, including service workers, fail closed.
-        privateStartupHandler.postDelayed(privateStartupTimeout, 15_000)
+        val timeout = Runnable {
+            if (generation == privateStartupGeneration) {
+                failPrivateStartup(
+                    "Private website-data cleanup did not finish. Close this screen and try Private Mode again.",
+                    generation
+                )
+            }
+        }
+        privateStartupTimeout = timeout
+        privateStartupHandler.postDelayed(timeout, 15_000)
+
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
             // Legacy WebStorage deletion does not guarantee removal of installed
             // service workers. Fail closed rather than reuse a dirty private store.
             failPrivateStartup(
-                "Private browsing requires an updated Android System WebView with complete website-data clearing support, including service workers. Update Android System WebView and try again."
+                "Private browsing requires an updated Android System WebView with complete website-data clearing support, including service workers. Update Android System WebView and try again.",
+                generation
             )
             return
         }
+
         try {
             WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {
                 runOnUiThread {
+                    // A later singleTask launch supersedes this callback. It must
+                    // never start a controller using data from an older cleanup.
+                    if (generation != privateStartupGeneration || isFinishing || isDestroyed) {
+                        return@runOnUiThread
+                    }
                     try {
                         clearPrivateLegacyAuthenticationData()
-                        completePrivateStartup()
+                        completePrivateStartup(generation)
                     } catch (_: Throwable) {
                         failPrivateStartup(
-                            "Private website authentication data could not be cleared. Update Android System WebView and try again."
+                            "Private website authentication data could not be cleared. Update Android System WebView and try again.",
+                            generation
                         )
                     }
                 }
@@ -157,7 +219,8 @@ class PrivateBrowserActivity : ComponentActivity() {
             // An advertised comprehensive deletion API that fails at runtime is
             // not safe to replace with the incomplete legacy deletion APIs.
             failPrivateStartup(
-                "Complete private website-data cleanup could not be verified. Update Android System WebView and try again."
+                "Complete private website-data cleanup could not be verified. Update Android System WebView and try again.",
+                generation
             )
         }
     }
@@ -170,11 +233,14 @@ class PrivateBrowserActivity : ComponentActivity() {
         android.webkit.GeolocationPermissions.getInstance().clearAll()
     }
 
-    private fun completePrivateStartup() {
-        if (privateStartupCompleted || isFinishing || isDestroyed || initializationStarted) return
+    private fun completePrivateStartup(generation: Long) {
+        if (generation != privateStartupGeneration ||
+            privateStartupCompleted || isFinishing || isDestroyed || initializationStarted
+        ) return
         privateStartupCompleted = true
         initializationStarted = true
-        privateStartupHandler.removeCallbacks(privateStartupTimeout)
+        privateStartupTimeout?.let(privateStartupHandler::removeCallbacks)
+        privateStartupTimeout = null
         try {
             startPrivateBrowser()
         } catch (_: Throwable) {
@@ -182,10 +248,13 @@ class PrivateBrowserActivity : ComponentActivity() {
         }
     }
 
-    private fun failPrivateStartup(message: String) {
-        if (privateStartupCompleted || isFinishing || isDestroyed) return
+    private fun failPrivateStartup(message: String, generation: Long) {
+        if (generation != privateStartupGeneration ||
+            privateStartupCompleted || isFinishing || isDestroyed
+        ) return
         privateStartupCompleted = true
-        privateStartupHandler.removeCallbacks(privateStartupTimeout)
+        privateStartupTimeout?.let(privateStartupHandler::removeCallbacks)
+        privateStartupTimeout = null
         showPrivateModeUnavailable(message)
     }
 
@@ -217,7 +286,9 @@ class PrivateBrowserActivity : ComponentActivity() {
         val close = Button(this).apply {
             text = "Close private mode"
             setOnClickListener {
-                privateStartupHandler.removeCallbacks(privateStartupTimeout)
+                ++privateStartupGeneration
+                privateStartupTimeout?.let(privateStartupHandler::removeCallbacks)
+                privateStartupTimeout = null
                 finish()
             }
         }
@@ -275,6 +346,12 @@ class PrivateBrowserActivity : ComponentActivity() {
         )
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        configureMilaWindow(this)
+        controller?.updateSystemThemeIfNeeded()
+    }
+
     override fun onResume() {
         super.onResume()
         controller?.onActivityResumed()
@@ -285,6 +362,11 @@ class PrivateBrowserActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onUserLeaveHint() {
+        controller?.enterPictureInPictureIfPlaying()
+        super.onUserLeaveHint()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         controller?.onActivityWindowFocusChanged(hasFocus)
@@ -293,8 +375,14 @@ class PrivateBrowserActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val url = intent.getStringExtra("start_url") ?: intent.dataString
-        if (!url.isNullOrBlank()) controller?.navigate(url)
+
+        // launchMode=singleTask may reuse this Activity for a second Private Mode
+        // launch. Do not navigate the old controller: it owns the previous session.
+        // Dispose it and pass the new launch through the same complete-clear gate
+        // that protects a cold Activity start.
+        controller?.dispose()
+        controller = null
+        beginFreshPrivateSession()
     }
 
     override fun onRequestPermissionsResult(
@@ -309,8 +397,11 @@ class PrivateBrowserActivity : ComponentActivity() {
 
 
     override fun onDestroy() {
-        privateStartupHandler.removeCallbacks(privateStartupTimeout)
-        if (isFinishing) controller?.dispose()
+        ++privateStartupGeneration
+        privateStartupTimeout?.let(privateStartupHandler::removeCallbacks)
+        privateStartupTimeout = null
+        privateStartupHandler.removeCallbacksAndMessages(null)
+        controller?.dispose()
         controller = null
         super.onDestroy()
     }

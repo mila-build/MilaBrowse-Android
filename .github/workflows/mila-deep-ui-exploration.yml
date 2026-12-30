@@ -1,0 +1,496 @@
+name: Mila deep UI exploration
+run-name: Mila deep QA — persona maps, replay, auto-repair and Kea2 fuzz
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "download-manager/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradle/wrapper/**"
+      - "tools/gradle-with-plugin-resolution-retry.sh"
+      - "tools/deep-qa-exploration.sh"
+      - "tools/patch-pierridotite-crawler.py"
+      - "tools/test-pierridotite-crawler-patch.py"
+      - "tools/rebuild-v1-smoke-test.sh"
+      - "tools/validate-ui-contracts.py"
+      - ".github/workflows/mila-deep-ui-exploration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mila-deep-ui-exploration-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_VERSION: "9.6.0"
+  ANDROID_BUILD_TOOLS: "36.0.0"
+  ANDROID_PLATFORM: "android-37.1"
+  MAESTRO_VERSION: "2.12.1"
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  APP_ID: "com.milagro.browser"
+
+jobs:
+  build:
+    name: Build the exact PR debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out Mila Browse
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Install pinned Android SDK platform and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:?Android SDK missing}"
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS" "platform-tools"
+          test -s "$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar"
+
+      - name: Cache verified Gradle distribution
+        id: gradle-dist-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/gradle-${{ env.GRADLE_VERSION }}
+          key: verified-gradle-${{ runner.os }}-${{ env.GRADLE_VERSION }}-bbaeb2fef8710818
+
+      - name: Download and verify pinned Gradle distribution on cache miss
+        if: steps.gradle-dist-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_DIST_SHA256="bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01"
+          curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$RUNNER_TEMP/gradle-bin.zip"
+          printf '%s  %s\n' "$GRADLE_DIST_SHA256" "$RUNNER_TEMP/gradle-bin.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/gradle-bin.zip" -d "$RUNNER_TEMP"
+
+      - name: Add verified Gradle to PATH
+        shell: bash
+        run: echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
+
+      - name: Assemble and verify debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p deep-qa-build
+          bash tools/gradle-with-plugin-resolution-retry.sh deep-qa-build/gradle-debug.log :app:assembleDebug
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK" > deep-qa-build/apk-zip-test.txt
+          "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump badging "$APK" > deep-qa-build/apk-badging.txt
+          grep -q "package: name='com.milagro.browser'" deep-qa-build/apk-badging.txt
+          sha256sum "$APK" > deep-qa-build/apk-sha256.txt
+          cp "$APK" deep-qa-build/MilaBrowse-debug.apk
+
+      - name: Upload exact debug APK for exploration
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-deep-qa-debug-apk
+          path: deep-qa-build/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+
+  persona-maps:
+    name: Model-free accessibility and device persona maps (API 36)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - persona: grace
+            device: "Pixel 7 hardware, 200% text, high contrast"
+            profile: pixel_7
+            font_scale: "2.0"
+            theme: light
+            increase_contrast: "true"
+            color_filter: ""
+            network: ""
+            locale: en-US
+            geo: "41.8781,-87.6298"
+          - persona: layla
+            device: "Pixel 6 hardware, Arabic RTL"
+            profile: pixel_6
+            font_scale: "1.15"
+            theme: light
+            increase_contrast: "false"
+            color_filter: ""
+            network: ""
+            locale: ar-EG
+            geo: "30.0444,31.2357"
+          - persona: felipe
+            device: "Pixel 3a hardware, deuteranopia filter"
+            profile: pixel_3a
+            font_scale: "1.15"
+            theme: light
+            increase_contrast: "false"
+            color_filter: deuteranopia
+            network: ""
+            locale: pt-BR
+            geo: "-23.5505,-46.6333"
+          - persona: kenji
+            device: "Pixel 4 hardware, dark theme, flaky network"
+            profile: pixel_4
+            font_scale: "1.0"
+            theme: dark
+            increase_contrast: "false"
+            color_filter: ""
+            network: flaky
+            locale: ja-JP
+            geo: "35.6762,139.6503"
+          - persona: lucia
+            device: "Pixel Tablet hardware, Spanish"
+            profile: pixel_tablet
+            font_scale: "1.0"
+            theme: light
+            increase_contrast: "false"
+            color_filter: ""
+            network: ""
+            locale: es-ES
+            geo: "40.4168,-3.7038"
+    steps:
+      - name: Check out Mila Browse
+        uses: actions/checkout@v7
+
+      - name: Check out pinned Pierridotite model-free screen mapper
+        uses: actions/checkout@v7
+        with:
+          repository: pierridotite/mobile-agent-testers
+          ref: 3d2217c71a66dd5185dc586d763a5cf830e78c8a
+          path: .qa/mobile-agent-testers
+          persist-credentials: false
+
+      - name: Apply and test the scroll-aware Pierridotite crawler patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/patch-pierridotite-crawler.py .qa/mobile-agent-testers/scripts/android/crawl.py
+          python3 -m py_compile tools/patch-pierridotite-crawler.py tools/test-pierridotite-crawler-patch.py .qa/mobile-agent-testers/scripts/android/crawl.py
+          python3 tools/test-pierridotite-crawler-patch.py .qa/mobile-agent-testers/scripts/android/crawl.py
+
+      - name: Download the exact PR debug APK
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-deep-qa-debug-apk
+          path: deep-qa-apk
+
+      - name: Stage APK for the mapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s deep-qa-apk/MilaBrowse-debug.apk
+          cp deep-qa-apk/MilaBrowse-debug.apk .qa/mobile-agent-testers/app.apk
+          sha256sum .qa/mobile-agent-testers/app.apk
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install mapper screenshot dependency
+        run: python -m pip install --disable-pip-version-check pillow
+
+      - name: Enable KVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Resolve available AVD hardware profile
+        id: profile
+        env:
+          WANTED: "${{ matrix.profile }}"
+        run: |
+          set -euo pipefail
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if "$AVDMANAGER" list device -c 2>/dev/null | grep -Fxq "$WANTED"; then
+            echo "profile=$WANTED" >> "$GITHUB_OUTPUT"
+          else
+            echo "profile=pixel_6" >> "$GITHUB_OUTPUT"
+            echo "AVD profile $WANTED is unavailable; using Pixel 6 hardware with the requested accessibility/language/network settings." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Map Mila Browse with the real device persona (no model)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP_ID: "com.milagro.browser"
+          PERSONA: "${{ matrix.persona }}"
+          DEVICE: "${{ matrix.device }}"
+          FONT_SCALE: "${{ matrix.font_scale }}"
+          THEME: "${{ matrix.theme }}"
+          INCREASE_CONTRAST: "${{ matrix.increase_contrast }}"
+          COLOR_FILTER: "${{ matrix.color_filter }}"
+          NETWORK: "${{ matrix.network }}"
+          LOCALE: "${{ matrix.locale }}"
+          GEO: "${{ matrix.geo }}"
+          BLOCK_HOSTS: ""
+          MAP: "robot"
+          LOOP_LIMIT: "0"
+          MAX_BUDGET_USD: "0"
+          FAIL_ON: "crash"
+          MILA_CRAWL_TAPS: "260"
+          MILA_CRAWL_MINUTES: "25"
+          MILA_CRAWL_DEPTH: "14"
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: "${{ steps.profile.outputs.profile }}"
+          ram-size: 4096M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            cd .qa/mobile-agent-testers && bash scripts/android/run_agent.sh
+
+      - name: Summarize persona conditions and map coverage
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESULT=".qa/mobile-agent-testers/results/${{ matrix.persona }}"
+          echo "## Model-free persona map — ${{ matrix.persona }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Hardware profile requested: ${{ matrix.profile }} (API 36 system image)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Scope: the model-free mapper scrolls accessible panels and opens visible non-destructive controls; it skips delete/purchase/sign-out controls. It complements deterministic E2E and fuzzing." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Conditions: locale=${{ matrix.locale }}, fontScale=${{ matrix.font_scale }}, theme=${{ matrix.theme }}, highContrast=${{ matrix.increase_contrast }}, colorFilter=${{ matrix.color_filter || 'none' }}, network=${{ matrix.network || 'normal' }}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s "$RESULT/findings.json" ]]; then
+            python - "$RESULT/findings.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              data = json.load(handle)
+          print(f"- Screens found: {len(data.get('screens_found', []))}")
+          print(f"- Controls attempted: {data.get('taps', 0)}")
+          print(f"- App starts: {data.get('starts', 0)}")
+          print(f"- Forms blocked: {len(data.get('blocked', []))}")
+          print(f"- Budget exhausted: {not data.get('finished', False)}")
+          for issue in data.get("issues", []):
+              print(f"- Mapper finding: {issue}")
+          PY
+          else
+            echo "- No findings.json was created; inspect logs for mapper setup or app startup failure." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload persona screenshots, hierarchy and traces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-persona-map-${{ matrix.persona }}-API36
+          path: .qa/mobile-agent-testers/results/${{ matrix.persona }}/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 30
+
+  explore:
+    name: Explore screens, fuzz interactions and replay paths (API 36)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Check out Mila Browse source
+        uses: actions/checkout@v7
+
+      - name: Check out Pierridotite mobile-agent-testers (pinned)
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: pierridotite/mobile-agent-testers
+          ref: 3d2217c71a66dd5185dc586d763a5cf830e78c8a
+          path: .qa/mobile-agent-testers
+          persist-credentials: false
+
+      - name: Apply and test the scroll-aware Pierridotite crawler patch
+        if: hashFiles('.qa/mobile-agent-testers/scripts/android/crawl.py') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/patch-pierridotite-crawler.py .qa/mobile-agent-testers/scripts/android/crawl.py
+          python3 -m py_compile tools/patch-pierridotite-crawler.py tools/test-pierridotite-crawler-patch.py .qa/mobile-agent-testers/scripts/android/crawl.py
+          python3 tools/test-pierridotite-crawler-patch.py .qa/mobile-agent-testers/scripts/android/crawl.py
+
+      - name: Check out Explore-Compile-Replay (pinned)
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: pierridotite/explore-compile-replay
+          ref: f89aa1343119a0b95d95a9342e558b2d6db847ec
+          path: .qa/explore-compile-replay
+          persist-credentials: false
+
+      - name: Check out Kea2 (pinned)
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: ecnusse/Kea2
+          ref: 69cbcc43a24781c94c895bf4ebb7cbbfd674023a
+          path: .qa/kea2
+          persist-credentials: false
+
+      - name: Download the exact debug APK
+        uses: actions/download-artifact@v7
+        with:
+          name: MilaBrowse-deep-qa-debug-apk
+          path: deep-qa-apk
+
+      - name: Set up Python 3.12 and install pinned QA tools
+        continue-on-error: true
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Pierridotite crawler and Kea2 dependencies
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          python -m pip install --disable-pip-version-check pillow
+          echo "Pillow install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f .qa/kea2/pyproject.toml ]]; then
+            python -m pip install --disable-pip-version-check .qa/kea2
+            echo "Kea2 install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Kea2 checkout missing; Fastbot stage will be reported as skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          kea2 version || true
+          python -m pip check || true
+
+      - name: Set up Node 22, ECR and Maestro replay
+        continue-on-error: true
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Install pinned ECR dependencies, Maestro CLI and optional Claude repair CLI
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          npm install -g --silent pnpm@10
+          echo "pnpm install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          npm install -g --silent @anthropic-ai/claude-code
+          echo "Claude CLI install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -d .qa/explore-compile-replay ]]; then
+            (cd .qa/explore-compile-replay && pnpm install --frozen-lockfile --silent)
+            echo "ECR dependency install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ECR checkout missing; replay stage will be reported as unavailable." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          curl -fsSL "https://get.maestro.mobile.dev" | bash >/dev/null
+          echo "Maestro install exit: $?" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -x "$HOME/.maestro/bin/maestro" ]]; then
+            echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          fi
+          command -v claude || echo "Claude CLI unavailable; AI-assisted ECR repair will be reported as skipped." >> "$GITHUB_STEP_SUMMARY"
+          bash -n tools/deep-qa-exploration.sh
+
+      - name: Validate deep-QA runner syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/deep-qa-exploration.sh
+
+      - name: Enable KVM
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Explore, replay, auto-repair failed paths and fuzz (API 36)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP_APK: ${{ github.workspace }}/deep-qa-apk/MilaBrowse-debug.apk
+          AUTO_REPAIR_ATTEMPTS: "2"
+          AUTO_REPAIR_TRACE_LIMIT: "8"
+          MODEL: haiku
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash "$GITHUB_WORKSPACE/tools/deep-qa-exploration.sh"
+
+      - name: Copy and sanitize exploration evidence paths
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="$RUNNER_TEMP/deep-qa-evidence"
+          DEST="$GITHUB_WORKSPACE/deep-qa-evidence"
+          if [[ -d "$SOURCE" ]]; then
+            mkdir -p "$DEST"
+            cp -a "$SOURCE/." "$DEST/"
+            # Crawler-generated trace names can contain ':' and other characters
+            # rejected by the GitHub artifact service. Rename path components
+            # only; all screenshots, XML, traces and report contents stay intact.
+            python - "$DEST" <<'PY'
+          import os
+          import re
+          import sys
+
+          root = sys.argv[1]
+          replacements = 0
+          invalid = re.compile(r'[<>:"|?*\x00-\x1f]')
+          for current, directories, files in os.walk(root, topdown=False):
+              for name in directories + files:
+                  safe = invalid.sub("_", name).rstrip(" .") or "_"
+                  if safe == name:
+                      continue
+                  source = os.path.join(current, name)
+                  stem, suffix = os.path.splitext(safe)
+                  destination = os.path.join(current, safe)
+                  index = 2
+                  while os.path.lexists(destination):
+                      destination = os.path.join(current, f"{stem}-{index}{suffix}")
+                      index += 1
+                  os.replace(source, destination)
+                  replacements += 1
+          print(f"Sanitized {replacements} crawler evidence path component(s).")
+          PY
+          fi
+
+      - name: Upload maps, screenshots, traces, replay and fuzz reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MilaBrowse-deep-UI-exploration-API36
+          path: deep-qa-evidence/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 30

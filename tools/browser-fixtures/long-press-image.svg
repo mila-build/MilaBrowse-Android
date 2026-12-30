@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="300" viewBox="0 0 560 300">
+  <rect width="560" height="300" rx="28" fill="#e8f0ff"/>
+  <rect x="24" y="24" width="512" height="252" rx="20" fill="#245eea"/>
+  <circle cx="280" cy="122" r="54" fill="#ffffff"/>
+  <path d="M258 122h44M280 100v44" stroke="#245eea" stroke-width="14" stroke-linecap="round"/>
+  <text x="280" y="224" text-anchor="middle" font-family="Arial,sans-serif" font-size="26" fill="#ffffff">Image context target</text>
+</svg>

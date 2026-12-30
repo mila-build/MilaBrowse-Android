@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Google G mark adapted from SuperTinyIcons (MIT License), Copyright 2017 Terence Eden. -->
+    <path
+        android:fillColor="#34A853"
+        android:pathData="M153 292c30 82 118 95 171 60h62v48A192 192 0 0190 341Z" />
+    <path
+        android:fillColor="#4285F4"
+        android:pathData="m386 400a140 175 0 0053-179H260v74h102q-7 37-38 57Z" />
+    <path
+        android:fillColor="#FBBC05"
+        android:pathData="m90 341a208 200 0 010-171l63 49q-12 37 0 73Z" />
+    <path
+        android:fillColor="#EA4335"
+        android:pathData="m153 219c22-69 116-109 179-50l55-54c-78-75-230-72-297 55Z" />
+</vector>

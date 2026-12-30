@@ -42,8 +42,8 @@ Prioritize the reported regressions:
 4. Use one navigation/back dispatcher and one shared dialog/menu/label system.
 5. Keep profile management in the tabs experience, not general settings.
 6. Put New Tab search beneath the Mila brand header; retain the website address bar for web pages.
-7. Ensure site information, browser tools and customizations use consistent components.
-8. Place user-script import/create/edit in Customizations and test matching/injection safely.
+7. Ensure site information, browser tools and Settings → Appearance use consistent components.
+8. Keep user-script import/create/edit in the Scripts destination, reachable from the Scripts category in profile tools, and test matching/injection safely.
 10. Validate authentication flows against current Android and identity-provider requirements; do not force OAuth through unsupported embedded WebViews.
 
 Each fix should have a regression test where feasible and a device test where behavior depends on Android/WebView.

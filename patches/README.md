@@ -44,7 +44,7 @@ JADX can recover readable Java-like code, but most app implementation classes ha
 2. Navigation/back dispatcher and black transition/overlay behavior.
 3. Tab open/close behavior and two-column preview grid.
 4. Profile routing and profile settings separation.
-6. Shared dialogs, site-info sheet, browser tools and customization menus.
+6. Shared dialogs, site-info sheet, browser tools and Settings → Appearance.
 7. User-script management and profile-scoped persistence.
 
 Each patch must include a clear description of the behavior change and an appropriate regression check.

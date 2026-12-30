@@ -5,6 +5,37 @@ import org.junit.Test
 
 class ProfileScopedDataTest {
     @Test
+    fun profileActiveTabMapWinsOverStaleLegacyActiveTabId() {
+        val tabs = listOf(
+            BrowserTab("new", "personal", "mila_profile_personal", "https://new.example"),
+            BrowserTab("old", "personal", "mila_profile_personal", "https://old.example"),
+            BrowserTab("work", "work", "mila_profile_work", "https://work.example"),
+            BrowserTab("private", "personal", "private", "https://private.example", isPrivate = true)
+        )
+
+        assertEquals(
+            "new",
+            restoreActiveTabForProfile(tabs, "personal", "new", "old")?.id
+        )
+        assertEquals(
+            "old",
+            restoreActiveTabForProfile(tabs, "personal", null, "old")?.id
+        )
+        assertEquals(
+            "new",
+            restoreActiveTabForProfile(tabs, "personal", "missing", "private")?.id
+        )
+        assertEquals(
+            "work",
+            restoreActiveTabForProfile(tabs, "work", null, "old")?.id
+        )
+        assertEquals(
+            null,
+            restoreActiveTabForProfile(tabs, "missing", null, null)
+        )
+    }
+
+    @Test
     fun bookmarksAndHistoryOnlyReturnRecordsForTheActiveProfile() {
         val bookmarks = listOf(
             MilaBookmark("p1", "personal", "Personal page", "https://personal.example"),
@@ -22,18 +53,17 @@ class ProfileScopedDataTest {
     }
 
     @Test
-    fun everyProfileReadsTheSameSystemDownloadQueue() {
+    fun downloadsAreVisibleOnlyInsideTheirOwningProfile() {
         val systemQueue = listOf(
-            MilaDownload(1L, "Personal file", "https://personal.example/file", "Queued"),
-            MilaDownload(2L, "Work file", "https://work.example/file", "Complete"),
-            MilaDownload(3L, "Private file", "https://private.example/file", "Downloading")
+            MilaDownload(1L, "Personal file", "https://personal.example/file", "Queued", "personal"),
+            MilaDownload(2L, "Work file", "https://work.example/file", "Complete", "work"),
+            MilaDownload(3L, "Private file", "https://private.example/file", "Downloading", "private")
         )
 
-        // All profile screens consume one queue, with no profile-based filtering.
-        val expectedIds = listOf(1L, 2L, 3L)
-        assertEquals(expectedIds, appWideDownloads(systemQueue).map { it.id })
-        assertEquals(expectedIds, appWideDownloads(systemQueue).map { it.id })
-        assertEquals(expectedIds, appWideDownloads(systemQueue).map { it.id })
+        assertEquals(listOf(1L), downloadsForProfile(systemQueue, "personal").map { it.id })
+        assertEquals(listOf(2L), downloadsForProfile(systemQueue, "work").map { it.id })
+        assertEquals(listOf(3L), downloadsForProfile(systemQueue, "private").map { it.id })
+        assertEquals(emptyList<Long>(), downloadsForProfile(systemQueue, "missing").map { it.id })
     }
 
     @Test
@@ -42,6 +72,35 @@ class ProfileScopedDataTest {
         assertEquals("report.pdf", safeDownloadFileName(".."+92.toChar()+"private"+92.toChar()+"report.pdf"))
         assertEquals("download", safeDownloadFileName("../../"))
         assertEquals("name___bad.pdf", safeDownloadFileName("name\r\n_bad.pdf"))
+    }
+
+    @Test
+    fun historyRemovalAndClearOnlyAffectTheSelectedProfile() {
+        val history = listOf(
+            MilaHistoryItem("h1", "personal", "Personal one", "https://one.example", 1L),
+            MilaHistoryItem("h2", "work", "Work page", "https://work.example", 2L),
+            MilaHistoryItem("h3", "personal", "Personal two", "https://two.example", 3L)
+        )
+
+        val withoutOneVisit = withoutHistoryEntryForProfile(history, "h1", "personal")
+        assertEquals(listOf("h2", "h3"), withoutOneVisit.map { it.id })
+        assertEquals(listOf("h1", "h3"), withoutHistoryForProfile(history, "work").map { it.id })
+        assertEquals(listOf("h2"), withoutHistoryForProfile(history, "personal").map { it.id })
+        assertEquals(listOf("h1", "h2", "h3"), history.map { it.id })
+    }
+
+    @Test
+    fun historySearchMatchesTitlesAndUrlsCaseInsensitively() {
+        val history = listOf(
+            MilaHistoryItem("h1", "personal", "Android Documentation", "https://developer.android.com", 1L),
+            MilaHistoryItem("h2", "personal", "Compose guide", "https://example.test/compose", 2L),
+            MilaHistoryItem("h3", "personal", "Shopping", "https://shop.example.test", 3L)
+        )
+
+        assertEquals(listOf("h1"), filterHistoryItems(history, "ANDROID").map { it.id })
+        assertEquals(listOf("h2"), filterHistoryItems(history, "EXAMPLE.TEST/COMPOSE").map { it.id })
+        assertEquals(listOf("h1", "h2", "h3"), filterHistoryItems(history, "  ").map { it.id })
+        assertEquals(emptyList<MilaHistoryItem>(), filterHistoryItems(history, "missing").map { it })
     }
 
     @Test

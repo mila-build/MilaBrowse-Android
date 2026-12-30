@@ -1,282 +1,286 @@
 package com.milagro.browser
 
-import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Color
-import android.os.SystemClock
-import android.util.AttributeSet
-import android.view.Gravity
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.DecelerateInterpolator
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import kotlin.math.cos
+import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
+
+// Keep the native WebView gesture gate, but use the Material 3 pull threshold.
+// A 1:1 drag mapping avoids the excessively long pull caused by halving finger travel.
+private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f
+internal const val MILA_PULL_REFRESH_THRESHOLD_DP = 80f
+private const val MILA_PULL_REFRESH_DRAG_MULTIPLIER = 1f
+private const val MILA_PULL_REFRESH_MAX_OVERSHOOT = 0.15f
+
+internal fun shouldKeepBrowserWebViewAttached(isBrowserScreen: Boolean, isNewTab: Boolean): Boolean =
+    isBrowserScreen && !isNewTab
+
+internal fun shouldEnableBrowserPullRefresh(
+    swipeRefreshEnabled: Boolean,
+    browserPageMounted: Boolean,
+    hasModalSheet: Boolean
+): Boolean = swipeRefreshEnabled && browserPageMounted && !hasModalSheet
+
+internal fun milaPullRefreshThresholdPx(density: Float): Float =
+    MILA_PULL_REFRESH_THRESHOLD_DP * density.coerceAtLeast(0.1f)
+
+internal fun milaPullRefreshDisplayFraction(adjustedDistancePx: Float, thresholdPx: Float): Float =
+    (max(0f, adjustedDistancePx) / thresholdPx.coerceAtLeast(1f))
+        .coerceAtMost(1f + MILA_PULL_REFRESH_MAX_OVERSHOOT)
+
+internal fun milaPullRefreshMorphFraction(progress: Float): Float = progress.coerceIn(0f, 1f)
+
+/** Ordinary toolbar reloads must not impersonate a user-initiated pull gesture. */
+internal fun milaPullRefreshIndicatorSyncFraction(isRefreshing: Boolean, pullIndicatorOwned: Boolean): Float =
+    if (isRefreshing && pullIndicatorOwned) 1f else 0f
 
 /**
- * Native pull-to-refresh host for the browser page.
- *
- * SwipeRefreshLayout owns touch interception and nested scrolling; the callback
- * delegates scroll-boundary checks to the currently selected WebView. The small
- * custom mark morphs from Mila's angular M into a circular refresh arrow while
- * pulling, then rotates while Chromium reloads.
+ * Native edge-pull recognizer for the active WebView. The page viewport never
+ * moves; this host arbitrates top-edge touchscreen overscroll and forwards
+ * normalized drag progress to the Compose Material 3 Expressive indicator.
  */
-class MilaPullRefreshLayout @JvmOverloads constructor(
+internal class MilaPullRefreshLayout(
     context: Context,
-    attrs: AttributeSet? = null
-) : SwipeRefreshLayout(context, attrs) {
-
+    private val canChildScrollUp: () -> Boolean,
+    private val onRefresh: () -> Boolean,
+    private val onGestureStart: () -> Unit = {},
+    private val onPullProgress: (Float) -> Unit = {},
+    private val onPullSettle: () -> Unit = {}
+) : FrameLayout(context) {
     val contentHost = FrameLayout(context)
-    private val morphIndicator = MilaMorphIndicatorView(context)
-    private var canChildScrollUp: (() -> Boolean)? = null
-    private var refreshAction: (() -> Unit)? = null
-    private var initialY = 0f
-    private var trackingPull = false
-    private val triggerDistance = dp(104f)
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val thresholdPx = milaPullRefreshThresholdPx(resources.displayMetrics.density)
+    private val maximumAdjustedDistancePx = thresholdPx * (1f + MILA_PULL_REFRESH_MAX_OVERSHOOT)
+    private val gesture = MilaPullRefreshDragState(touchSlop, thresholdPx, maximumAdjustedDistancePx)
+    private var refreshing = false
+    private var activePointerId = MotionEvent.INVALID_POINTER_ID
 
     init {
-        setColorSchemeColors(Color.TRANSPARENT)
-        setProgressBackgroundColorSchemeColor(Color.TRANSPARENT)
-        setDistanceToTriggerSync(triggerDistance)
-        setProgressViewOffset(false, -dp(48f), dp(42f))
-        addView(
-            contentHost,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-        )
-        contentHost.addView(
-            morphIndicator,
-            FrameLayout.LayoutParams(dp(50f), dp(50f), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-        )
-        morphIndicator.alpha = 0f
-        setOnChildScrollUpCallback { _, _ ->
-            canChildScrollUp?.invoke() ?: contentHost.canScrollVertically(-1)
+        clipChildren = false
+        clipToPadding = false
+        addView(contentHost, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    /**
+     * Any active navigation locks out a competing edge gesture, but only a
+     * user-initiated pull may drive the visible Material 3 Expressive morph indicator.
+     */
+    fun syncRefreshing(value: Boolean, pullIndicatorOwned: Boolean = value) {
+        if (refreshing == value) return
+        refreshing = value
+        if (value) {
+            gesture.cancel()
+            activePointerId = MotionEvent.INVALID_POINTER_ID
+            onPullProgress(milaPullRefreshIndicatorSyncFraction(value, pullIndicatorOwned))
+        } else {
+            onPullSettle()
         }
-        setOnRefreshListener {
-            morphIndicator.setRefreshing(true)
-            refreshAction?.invoke()
-        }
-    }
-
-    fun setCanChildScrollUp(check: () -> Boolean) {
-        canChildScrollUp = check
-    }
-
-    fun setRefreshAction(action: () -> Unit) {
-        refreshAction = action
-    }
-
-    fun bringMorphIndicatorToFront() {
-        morphIndicator.bringToFront()
-    }
-
-    fun updateRefreshState(enabled: Boolean, refreshing: Boolean, accentColor: Int, surfaceColor: Int) {
-        morphIndicator.setAccentColor(accentColor)
-        morphIndicator.setSurfaceColor(surfaceColor)
-        isEnabled = enabled
-        if (!enabled && isRefreshing) isRefreshing = false
-        if (isRefreshing != refreshing) isRefreshing = refreshing
-        morphIndicator.setRefreshing(refreshing)
-        if (!enabled && !refreshing) morphIndicator.setPullProgress(0f)
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-        trackPull(event)
-        return super.onInterceptTouchEvent(event)
+        if (!isEnabled || refreshing) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) return false
+                onGestureStart()
+                onPullProgress(0f)
+                activePointerId = event.getPointerId(0)
+                gesture.begin(event.x, event.y, !runCatching { canChildScrollUp() }.getOrDefault(true))
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val pointerIndex = event.findPointerIndex(activePointerId)
+                if (pointerIndex < 0) {
+                    cancelPull()
+                    return false
+                }
+                if (!gesture.isDragging) {
+                    gesture.updateCanPull(!runCatching { canChildScrollUp() }.getOrDefault(true))
+                }
+                val intercept = gesture.shouldIntercept(event.getX(pointerIndex), event.getY(pointerIndex))
+                if (intercept) onPullProgress(gesture.displayFraction)
+                return intercept
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.getPointerId(event.actionIndex) == activePointerId) cancelPull()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!gesture.isDragging) {
+                    gesture.cancel()
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                }
+            }
+        }
+        return false
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        trackPull(event)
-        return super.onTouchEvent(event)
-    }
-
-    private fun trackPull(event: MotionEvent) {
+        if (!isEnabled || refreshing) return false
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                initialY = event.y
-                trackingPull = true
-                if (!isRefreshing) morphIndicator.setPullProgress(0f)
-            }
             MotionEvent.ACTION_MOVE -> {
-                if (!trackingPull || isRefreshing) return
-                val atTop = canChildScrollUp?.invoke() != true
-                val distance = event.y - initialY
-                if (atTop && distance > 0f) {
-                    morphIndicator.setPullProgress((distance / triggerDistance).coerceIn(0f, 1.15f))
-                } else {
-                    morphIndicator.setPullProgress(0f)
+                val index = event.findPointerIndex(activePointerId)
+                if (index < 0) {
+                    cancelPull()
+                    return true
                 }
+                gesture.update(event.getY(index))
+                onPullProgress(gesture.displayFraction)
+                return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                trackingPull = false
-                if (!isRefreshing) morphIndicator.animateToIdle()
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.getPointerId(event.actionIndex) == activePointerId) cancelPull()
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                val index = event.findPointerIndex(activePointerId)
+                val shouldRefresh = if (index >= 0) {
+                    gesture.update(event.getY(index))
+                    onPullProgress(gesture.displayFraction)
+                    gesture.release()
+                } else {
+                    gesture.cancel()
+                    onPullSettle()
+                    false
+                }
+                activePointerId = MotionEvent.INVALID_POINTER_ID
+                if (shouldRefresh && isEnabled && !refreshing) {
+                    refreshing = true
+                    onPullProgress(1f)
+                    val refreshAccepted = runCatching { onRefresh() }.getOrDefault(false)
+                    if (!refreshAccepted) {
+                        refreshing = false
+                        onPullSettle()
+                    }
+                } else {
+                    onPullSettle()
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                cancelPull()
+                return true
             }
         }
+        return gesture.isDragging
     }
 
-    private fun dp(value: Float): Int =
-        (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    /**
+     * Keep parent interception eligible while this recognizer is enabled.
+     * The JavaScript scroll-boundary report arrives after ACTION_DOWN, so the
+     * top-edge decision cannot be made when WebView first asks us not to intercept.
+     * onInterceptTouchEvent rechecks native scroll, the JS boundary and vertical
+     * dominance on every MOVE; WebView keeps every gesture we do not accept.
+     */
+    override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+        if (shouldIgnoreMilaPullRefreshDisallowIntercept(
+                disallowIntercept = disallowIntercept,
+                enabled = isEnabled,
+                refreshing = refreshing
+            )
+        ) return
+        super.requestDisallowInterceptTouchEvent(disallowIntercept)
+    }
+
+    private fun cancelPull() {
+        gesture.cancel()
+        activePointerId = MotionEvent.INVALID_POINTER_ID
+        onPullSettle()
+    }
+
+    override fun onDetachedFromWindow() {
+        gesture.cancel()
+        activePointerId = MotionEvent.INVALID_POINTER_ID
+        onPullProgress(0f)
+        super.onDetachedFromWindow()
+    }
 }
 
-private class MilaMorphIndicatorView(context: Context) : View(context) {
-    private val density = resources.displayMetrics.density
-    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2.6f * density
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.WHITE
-    }
-    private val morphPath = Path()
-    private var accentColor = Color.rgb(66, 133, 244)
-    private var surfaceColor = Color.WHITE
-    private var pullProgress = 0f
-    private var refreshing = false
-    private var refreshStartedAt = 0L
-    private var idleAnimator: ValueAnimator? = null
+internal fun shouldIgnoreMilaPullRefreshDisallowIntercept(
+    disallowIntercept: Boolean,
+    enabled: Boolean,
+    refreshing: Boolean
+): Boolean = disallowIntercept && enabled && !refreshing
 
-    private val mShape = floatArrayOf(
-        -1f, 0.72f, -1f, -0.78f,
-        -0.28f, 0.18f, 0f, -0.36f,
-        0.28f, 0.18f, 1f, -0.78f,
-        1f, 0.72f
-    )
+internal fun shouldStartMilaPullRefresh(enabled: Boolean, refreshing: Boolean): Boolean =
+    enabled && !refreshing
 
-    fun setAccentColor(color: Int) {
-        if (accentColor == color) return
-        accentColor = color
-        invalidate()
-    }
+internal fun shouldInterceptMilaPullRefresh(
+    enabled: Boolean,
+    refreshing: Boolean,
+    childCanScrollUp: Boolean,
+    distanceX: Float,
+    distanceY: Float,
+    touchSlop: Float
+): Boolean = enabled && !refreshing && !childCanScrollUp &&
+    distanceY > touchSlop && distanceY > abs(distanceX) * MILA_PULL_REFRESH_VERTICAL_DOMINANCE
 
-    fun setSurfaceColor(color: Int) {
-        if (surfaceColor == color) return
-        surfaceColor = color
-        invalidate()
-    }
+internal class MilaPullRefreshDragState(
+    private val touchSlopPx: Float,
+    private val thresholdPx: Float,
+    private val maximumAdjustedPullDistancePx: Float,
+    private val dragMultiplier: Float = MILA_PULL_REFRESH_DRAG_MULTIPLIER
+) {
+    private var downX = 0f
+    private var downY = 0f
+    private var adjustedDistancePx = 0f
+    var canPull: Boolean = false
+        private set
+    var isDragging: Boolean = false
+        private set
+    val pullDistancePx: Float get() = adjustedDistancePx
+    val displayFraction: Float get() = milaPullRefreshDisplayFraction(adjustedDistancePx, thresholdPx)
 
-    fun setPullProgress(progress: Float) {
-        idleAnimator?.cancel()
-        idleAnimator = null
-        refreshing = false
-        pullProgress = progress.coerceIn(0f, 1f)
-        alpha = (pullProgress * 3.2f).coerceIn(0f, 1f)
-        translationY = dp(5f) + dp(35f) * pullProgress
-        val scale = 0.78f + 0.22f * pullProgress
-        scaleX = scale
-        scaleY = scale
-        invalidate()
+    fun begin(downX: Float, downY: Float, canPull: Boolean) {
+        this.downX = downX
+        this.downY = downY
+        this.canPull = canPull
+        isDragging = false
+        adjustedDistancePx = 0f
     }
 
-    fun setRefreshing(value: Boolean) {
-        if (refreshing == value) return
-        idleAnimator?.cancel()
-        idleAnimator = null
-        refreshing = value
-        if (value) {
-            pullProgress = 1f
-            refreshStartedAt = SystemClock.uptimeMillis()
-            alpha = 1f
-            translationY = dp(40f)
-            scaleX = 1f
-            scaleY = 1f
-            invalidate()
-        } else {
-            animateToIdle()
+    fun updateCanPull(canPull: Boolean) {
+        if (!isDragging) this.canPull = canPull
+    }
+
+    fun shouldIntercept(currentX: Float, currentY: Float): Boolean {
+        if (!canPull) return false
+        if (!isDragging) {
+            val intercepted = shouldInterceptMilaPullRefresh(
+                true, false, false, currentX - downX, currentY - downY, touchSlopPx
+            )
+            if (!intercepted) return false
+            isDragging = true
         }
+        update(currentY)
+        return true
     }
 
-    fun animateToIdle() {
-        if (refreshing) return
-        idleAnimator?.cancel()
-        val start = pullProgress
-        idleAnimator = ValueAnimator.ofFloat(start, 0f).apply {
-            duration = 180L
-            interpolator = DecelerateInterpolator()
-            addUpdateListener { animator ->
-                val value = animator.animatedValue as Float
-                pullProgress = value
-                alpha = (value * 3.2f).coerceIn(0f, 1f)
-                translationY = dp(5f) + dp(35f) * value
-                val scale = 0.78f + 0.22f * value
-                scaleX = scale
-                scaleY = scale
-                invalidate()
-            }
-            start()
+    fun update(currentY: Float) {
+        if (!isDragging) return
+        // Original Mila morph maps finger travel directly to progress; touch
+        // slop only decides when the browser takes gesture ownership from WebView.
+        val fingerDistance = max(0f, currentY - downY)
+        adjustedDistancePx = min(maximumAdjustedPullDistancePx, fingerDistance * dragMultiplier)
+    }
+
+    fun release(): Boolean {
+        if (!isDragging) {
+            cancel()
+            return false
         }
+        val shouldRefresh = adjustedDistancePx >= thresholdPx
+        cancel()
+        return shouldRefresh
     }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val progress = if (refreshing) 1f else pullProgress
-        if (progress <= 0.001f) return
-
-        val save = canvas.save()
-        canvas.translate(width / 2f, height / 2f)
-        val rotation = if (refreshing) {
-            ((SystemClock.uptimeMillis() - refreshStartedAt) / 7f) % 360f
-        } else {
-            0f
-        }
-        canvas.rotate(rotation)
-
-        backgroundPaint.alpha = 238
-        backgroundPaint.color = surfaceColor
-        canvas.drawCircle(0f, 0f, dp(22f), backgroundPaint)
-
-        strokePaint.color = accentColor
-        strokePaint.alpha = 255
-        morphPath.reset()
-        val sampleCount = 32
-        val radius = dp(14f)
-        for (index in 0..sampleCount) {
-            val fraction = index / sampleCount.toFloat()
-            val from = pointOnM(fraction)
-            val angle = Math.toRadians(132.0 + fraction.toDouble() * 292.0)
-            val targetX = cos(angle).toFloat() * 0.88f
-            val targetY = sin(angle).toFloat() * 0.88f
-            val x = (from.first + (targetX - from.first) * progress) * radius
-            val y = (from.second + (targetY - from.second) * progress) * radius
-            if (index == 0) morphPath.moveTo(x, y) else morphPath.lineTo(x, y)
-        }
-        canvas.drawPath(morphPath, strokePaint)
-
-        val endAngle = Math.toRadians(424.0)
-        val endX = cos(endAngle).toFloat() * radius * 0.88f
-        val endY = sin(endAngle).toFloat() * radius * 0.88f
-        val tangentX = -sin(endAngle).toFloat()
-        val tangentY = cos(endAngle).toFloat()
-        val arrowLength = dp(5.2f)
-        val wingAngle = 0.72f
-        val backX = endX - tangentX * arrowLength
-        val backY = endY - tangentY * arrowLength
-        val sideX = -tangentY * arrowLength * wingAngle
-        val sideY = tangentX * arrowLength * wingAngle
-        canvas.drawLine(endX, endY, backX + sideX, backY + sideY, strokePaint)
-        canvas.drawLine(endX, endY, backX - sideX, backY - sideY, strokePaint)
-
-        canvas.restoreToCount(save)
-        if (refreshing) postInvalidateOnAnimation()
+    fun cancel() {
+        canPull = false
+        isDragging = false
+        adjustedDistancePx = 0f
     }
-
-    private fun pointOnM(fraction: Float): Pair<Float, Float> {
-        val segmentCount = mShape.size / 2 - 1
-        val scaled = fraction.coerceIn(0f, 1f) * segmentCount
-        val segment = min(segmentCount - 1, scaled.toInt())
-        val local = scaled - segment
-        val x1 = mShape[segment * 2]
-        val y1 = mShape[segment * 2 + 1]
-        val x2 = mShape[(segment + 1) * 2]
-        val y2 = mShape[(segment + 1) * 2 + 1]
-        return Pair(x1 + (x2 - x1) * local, y1 + (y2 - y1) * local)
-    }
-
-    private fun dp(value: Float): Float = value * density
 }

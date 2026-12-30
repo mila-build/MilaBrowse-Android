@@ -21,4 +21,12 @@ class ProfilePaletteTest {
         assertEquals(0, paletteIndexForAccent(0xFF123456.toInt(), fallback = -4))
         assertEquals(milaPalettes.lastIndex, paletteIndexForAccent(0xFF123456.toInt(), fallback = 100))
     }
+    @Test
+    fun profilePaletteFillsEveryFiveSwatchRowWithUniqueColors() {
+        assertEquals(30, milaPalettes.size)
+        assertEquals(0, milaPalettes.size % 5)
+        assertEquals(milaPalettes.size, milaPalettes.map { it.name }.toSet().size)
+        assertEquals(milaPalettes.size, milaPalettes.map { it.color }.toSet().size)
+    }
+
 }

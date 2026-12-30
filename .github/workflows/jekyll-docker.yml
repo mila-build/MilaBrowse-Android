@@ -3,8 +3,42 @@ name: Jekyll site CI
 on:
   push:
     branches: [ "main" ]
+    paths:
+      - "*.md"
+      - "**/*.md"
+      - "*.html"
+      - "**/*.html"
+      - "_config.yml"
+      - "Gemfile"
+      - "Gemfile.lock"
+      - "_data/**"
+      - "_includes/**"
+      - "_layouts/**"
+      - "_pages/**"
+      - "_posts/**"
+      - "assets/**"
+      - "docs/**"
+      - "index.html"
+      - ".github/workflows/jekyll-docker.yml"
   pull_request:
     branches: [ "main" ]
+    paths:
+      - "*.md"
+      - "**/*.md"
+      - "*.html"
+      - "**/*.html"
+      - "_config.yml"
+      - "Gemfile"
+      - "Gemfile.lock"
+      - "_data/**"
+      - "_includes/**"
+      - "_layouts/**"
+      - "_pages/**"
+      - "_posts/**"
+      - "assets/**"
+      - "docs/**"
+      - "index.html"
+      - ".github/workflows/jekyll-docker.yml"
 
 jobs:
   build:
