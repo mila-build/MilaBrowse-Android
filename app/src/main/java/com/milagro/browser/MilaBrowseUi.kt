@@ -69,6 +69,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -94,6 +95,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -210,6 +212,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -561,17 +564,6 @@ private fun MilaCompactDialog(
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = onDismissRequest,
-                            modifier = Modifier.size(MilaTokens.Layout.Dialog.dismissActionSize)
-                        ) {
-                            MaterialIcon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Done",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(MilaTokens.Space.dp17)
-                            )
-                        }
                     }
                 }
                 if (text != null) {
@@ -738,6 +730,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
     val feedbackHostState = remember { SnackbarHostState() }
+    val feedbackHostContent: @Composable (Modifier) -> Unit = { hostModifier ->
+        MilaFeedbackHosts(
+            feedbackHostState = feedbackHostState,
+            profileAccent = profileAccent,
+            modifier = hostModifier
+        )
+    }
     val sheetScope = rememberCoroutineScope()
     var suppressToolsSheetReturn by remember { mutableStateOf(false) }
     val navigateFromToolsSheet: (MilaScreen) -> Unit = { destination ->
@@ -807,7 +806,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(controller.toastText, controller.toastActionLabel) {
+    LaunchedEffect(controller.toastText, controller.toastActionLabel, controller.undoVersion) {
         val message = controller.toastText
         if (message.isNotBlank()) {
             if (!shouldShowMilaFeedback(message, controller.toastActionLabel.isNotBlank())) {
@@ -823,11 +822,12 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             )
             if (result == SnackbarResult.ActionPerformed) controller.performToastAction()
             else controller.consumeToast()
+            return@LaunchedEffect
         }
-    }
 
-    LaunchedEffect(controller.undoVersion) {
         if (controller.pendingUndoCount > 0 && controller.undoMessage.isNotBlank()) {
+            val displayedUndoVersion = controller.undoVersion
+            feedbackHostState.currentSnackbarData?.dismiss()
             val result = feedbackHostState.showSnackbar(
                 message = controller.undoMessage,
                 actionLabel = "Undo",
@@ -836,7 +836,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             )
             if (result == SnackbarResult.ActionPerformed) {
                 controller.undoLastAction()
-            } else {
+            } else if (controller.undoVersion == displayedUndoVersion) {
                 controller.commitPendingUndoActions()
             }
         }
@@ -909,6 +909,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 .statusBarsPadding()
                 .padding(top = fallbackStatusBarPadding)
                 .navigationBarsPadding()
+                .imePadding()
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = browserRootModifier) {
                 // Keep BrowserScreen composed underneath app destinations so its
@@ -1119,22 +1120,16 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                         .heightIn(max = MilaTokens.Space.dp720)
                 ) {
                     SharedSheetContent(controller, navigateFromToolsSheet)
-                    MilaFeedbackHosts(
-                        feedbackHostState = feedbackHostState,
-                        profileAccent = profileAccent,
-                        modifier = Modifier.matchParentSize().zIndex(50f)
-                    )
+                    feedbackHostContent(Modifier.matchParentSize().zIndex(50f))
                 }
             }
             }
         }
 
-        if (controller.sheet == MilaSheet.NONE || controller.sheet == MilaSheet.PAGE_CONTEXT_MENU) {
-            MilaFeedbackHosts(
-                feedbackHostState = feedbackHostState,
-                profileAccent = profileAccent,
-                modifier = Modifier.fillMaxSize().zIndex(50f)
-            )
+        if (!keepModalSheetMounted &&
+            (controller.sheet == MilaSheet.NONE || controller.sheet == MilaSheet.PAGE_CONTEXT_MENU)
+        ) {
+            feedbackHostContent(Modifier.fillMaxSize().zIndex(50f))
         }
         }
     }
@@ -1410,13 +1405,10 @@ private fun BrowserScreen(controller: BrowserController) {
                         context = context,
                         canChildScrollUp = controller::canActiveWebViewScrollUp,
                         onRefresh = {
-                            if (shouldStartMilaPullRefresh(
-                                    enabled = controller.swipeToRefreshEnabled,
-                                    refreshing = pageRefreshInProgress
-                                )
-                            ) {
-                                controller.pullToRefresh()
-                            }
+                            shouldStartMilaPullRefresh(
+                                enabled = controller.swipeToRefreshEnabled,
+                                refreshing = controller.pageRefreshActive
+                            ) && controller.pullToRefresh()
                         },
                         onGestureStart = controller::resetActivePullRefreshProbe,
                         onPullProgress = pullIndicatorState::updateDistanceFraction,
@@ -1754,6 +1746,25 @@ private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
     }
 }
 @Composable
+private fun AddressToolbarLoadingFill(
+    controller: BrowserController,
+    tabId: String,
+    style: String,
+    accent: Color,
+    gradient: MilaGradientPalette,
+    modifier: Modifier = Modifier
+) {
+    val progress = controller.tabPageProgress(tabId)
+    OmniboxLoadingIndicator(
+        progress = (progress / 100f).coerceIn(0f, 1f),
+        style = style,
+        accent = accent,
+        gradient = gradient,
+        modifier = modifier
+    )
+}
+
+@Composable
 private fun AddressToolbar(
     controller: BrowserController,
     editingAddress: Boolean,
@@ -1762,7 +1773,6 @@ private fun AddressToolbar(
     showNavigationActions: Boolean = true
 ) {
     val tab = controller.activeTab ?: return
-    val pageProgress = controller.tabPageProgress(tab.id)
     var addressQuery by rememberSaveable(tab.id) { mutableStateOf("")}
     var searchEngineMenuExpanded by rememberSaveable(tab.id) { mutableStateOf(false) }
     val suggestions = if (editingAddress && controller.addressSuggestionsEnabled) {
@@ -1803,18 +1813,24 @@ private fun AddressToolbar(
         }
     }
 
-    // Entering address-edit mode changes the toolbar composition (Go/voice actions,
-    // suggestions and the editor's width). Request focus after that composition has
-    // settled; a synchronous request from the click listener can be lost during the
-    // AndroidView/Compose layout pass on Android 12 and newer.
+    var addressEditRequestPending by remember(tab.id) { mutableStateOf(false) }
+    var addressSubmitHandled by remember(tab.id) { mutableStateOf(false) }
+    val latestEditingAddress = rememberUpdatedState(editingAddress)
+
+    // Focus only after edit mode has been measured and placed. The keyed effect
+    // cancels a pending focus request when the user exits or changes tabs.
     LaunchedEffect(editingAddress, tab.id) {
         if (editingAddress) {
-            addressInput.post {
+            addressEditRequestPending = false
+            withFrameNanos { }
+            if (latestEditingAddress.value && addressInput.isAttachedToWindow) {
                 addressInput.requestFocus()
                 addressInput.setSelection(addressInput.text.length)
             }
-        } else if (addressInput.hasFocus()) {
-            addressInput.clearFocus()
+        } else {
+            addressEditRequestPending = false
+            addressSubmitHandled = false
+            if (addressInput.hasFocus()) addressInput.clearFocus()
         }
     }
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -1853,18 +1869,23 @@ private fun AddressToolbar(
         addressQuery = ""
     }
     val beginAddressEditing = {
-        if (!editingAddress) {
+        if (!editingAddress && !addressEditRequestPending) {
+            addressEditRequestPending = true
             addressInput.setText(tab.url.takeUnless { it == "about:blank" }.orEmpty())
-            addressInput.setSelection(addressInput.text.length)
             onEditingAddressChange(true)
         }
     }
     val submitAddress = {
-        val input = addressInput.text.toString()
-        if (input.isNotBlank()) controller.navigate(input)
-        exitAddressEditing()
-        addressQuery = ""
+        if (!addressSubmitHandled) {
+            addressSubmitHandled = true
+            val input = addressInput.text.toString()
+            if (input.isNotBlank()) controller.navigate(input)
+            exitAddressEditing()
+            addressQuery = ""
+        }
     }
+    val latestBeginAddressEditing = rememberUpdatedState(beginAddressEditing)
+    val latestSubmitAddress = rememberUpdatedState(submitAddress)
     BackHandler(enabled = editingAddress) {
         exitAddressEditing()
         addressQuery = ""
@@ -1875,13 +1896,23 @@ private fun AddressToolbar(
     val toolbarHeight = if (compactToolbar) MilaTokens.Space.dp52 else MilaTokens.Space.dp60
     val selectedGradient = milaGradients[controller.activeToolbarGradientIndex]
     val omniboxAccent = LocalMilaProfileAccent.current
-    val toolbarBorderBrush = Brush.horizontalGradient(
-        listOf(
-            Color(selectedGradient.startColor.toInt()).copy(alpha = 0.42f),
-            Color(selectedGradient.endColor.toInt()).copy(alpha = 0.42f)
+    val toolbarBorderBrush = remember(selectedGradient) {
+        Brush.horizontalGradient(
+            listOf(
+                Color(selectedGradient.startColor.toInt()).copy(alpha = 0.42f),
+                Color(selectedGradient.endColor.toInt()).copy(alpha = 0.42f)
+            )
         )
-    )
-    val engineOptions = listOf("Google", "Bing", "DuckDuckGo", "Brave")
+    }
+    val toolbarSurfaceBrush = remember(selectedGradient) {
+        Brush.linearGradient(
+            listOf(
+                Color(selectedGradient.startColor.toInt()).copy(alpha = 0.07f),
+                Color(selectedGradient.endColor.toInt()).copy(alpha = 0.07f)
+            )
+        )
+    }
+    val engineOptions = remember { listOf("Google", "Bing", "DuckDuckGo", "Brave") }
     val toolbarNavigationActionsVisible = shouldShowAddressToolbarNavigationActions(showNavigationActions, editingAddress)
 
     Row(
@@ -1897,14 +1928,7 @@ private fun AddressToolbar(
             border = androidx.compose.foundation.BorderStroke(MilaTokens.Space.dp0_8, toolbarBorderBrush)
         ) {
             Column(
-                Modifier.fillMaxWidth().background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color(selectedGradient.startColor.toInt()).copy(alpha = 0.07f),
-                            Color(selectedGradient.endColor.toInt()).copy(alpha = 0.07f)
-                        )
-                    )
-                )
+                Modifier.fillMaxWidth().background(toolbarSurfaceBrush)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(toolbarHeight).padding(start = MilaTokens.Space.dp8, end = MilaTokens.Space.dp8),
@@ -1934,8 +1958,9 @@ private fun AddressToolbar(
                     ) {
                         Box(Modifier.fillMaxWidth().height(MilaTokens.Space.dp44)) {
                             if (tab.loading && !editingAddress) {
-                                OmniboxLoadingIndicator(
-                                    progress = (pageProgress / 100f).coerceIn(0f, 1f),
+                                AddressToolbarLoadingFill(
+                                    controller = controller,
+                                    tabId = tab.id,
                                     style = controller.activeOmniboxLoadingStyle,
                                     accent = omniboxAccent,
                                     gradient = selectedGradient,
@@ -1976,7 +2001,20 @@ private fun AddressToolbar(
                             }
 
                             AndroidView(
-                                factory = { addressInput },
+                                factory = {
+                                    addressInput.apply {
+                                        setOnClickListener {
+                                            if (!latestEditingAddress.value) latestBeginAddressEditing.value()
+                                        }
+                                        setOnFocusChangeListener { _, hasFocus ->
+                                            if (hasFocus && !latestEditingAddress.value) latestBeginAddressEditing.value()
+                                        }
+                                        setOnEditorActionListener { _, _, _ ->
+                                            latestSubmitAddress.value()
+                                            true
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.weight(1f).heightIn(min = MilaTokens.Space.dp32),
                                 update = { view ->
                                     view.setTextColor(addressTextColor)
@@ -1990,19 +2028,6 @@ private fun AddressToolbar(
                                     }
                                     view.isCursorVisible = editingAddress
                                     view.isLongClickable = editingAddress
-                                    // AndroidView's native EditText can consume a tap without
-                                    // propagating it to the enclosing Compose Surface.clickable.
-                                    // Handle the field tap directly so address editing always enters
-                                    // the same native focus/IME path on Android 12 and newer.
-                                    view.setOnClickListener {
-                                        if (!editingAddress) beginAddressEditing()
-                                        view.requestFocus()
-                                        view.setSelection(view.text.length)
-                                    }
-                                    view.setOnFocusChangeListener { _, hasFocus ->
-                                        if (hasFocus && !editingAddress) beginAddressEditing()
-                                    }
-                                    view.setOnEditorActionListener { _, _, _ -> submitAddress(); true }
                                     if (!editingAddress && !view.hasFocus() &&
                                         view.text.toString() != addressDisplayText
                                     ) {
@@ -3473,8 +3498,11 @@ private fun SettingsScreen(controller: BrowserController) {
     }
     LaunchedEffect(searchActive) {
         if (searchActive) {
-            searchFocusRequester.requestFocus()
-            searchKeyboardController?.show()
+            withFrameNanos { }
+            if (searchActive) {
+                searchFocusRequester.requestFocus()
+                searchKeyboardController?.show()
+            }
         } else {
             searchKeyboardController?.hide()
         }
@@ -6682,7 +6710,8 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     }
     LaunchedEffect(tabSearchExpanded) {
         if (tabSearchExpanded) {
-            tabSearchFocusRequester.requestFocus()
+            withFrameNanos { }
+            if (tabSearchExpanded) tabSearchFocusRequester.requestFocus()
         } else {
             tabSearchFocused = false
         }
