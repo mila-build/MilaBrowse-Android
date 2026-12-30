@@ -176,8 +176,8 @@ internal fun MilaPullRefreshMorphIndicator(
     accent: Color,
     surface: Color,
     modifier: Modifier = Modifier
-    val density = LocalDensity.current
 ) {
+    val density = LocalDensity.current.density
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -201,7 +201,7 @@ internal fun MilaPullRefreshMorphIndicator(
             .size(MilaTokens.Space.dp40)
             .graphicsLayer {
                 val progress = if (isRefreshing) 1f else state.distanceFraction.coerceIn(0f, 1.15f)
-                translationY = milaPullRefreshIndicatorOffsetDp(progress) * density.value
+                translationY = milaPullRefreshIndicatorOffsetDp(progress) * density
                 alpha = if (isRefreshing) 1f else (progress * 2.5f).coerceIn(0f, 1f)
             }
 
