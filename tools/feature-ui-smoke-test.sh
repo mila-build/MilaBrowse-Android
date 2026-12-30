@@ -275,7 +275,7 @@ capture_new_screen() {
 import sys
 from pathlib import Path
 image = Path(sys.argv[1]).read_bytes()
-raise SystemExit(0 if len(image) > 8 and image.startswith(b"\\x89PNG\\r\\n\\x1a\\n") else 1)
+raise SystemExit(0 if len(image) > 8 and image.startswith(b"\x89PNG\r\n\x1a\n") else 1)
 PY
     then
       mv "$temp" "$OUT/$name"
