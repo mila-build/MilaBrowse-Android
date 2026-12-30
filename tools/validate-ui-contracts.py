@@ -460,6 +460,8 @@ morph_indicator = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefresh
 app_gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 if (
     "MilaPullRefreshLayout(" not in source
+    or "milaPullRefreshIndicatorSyncFraction(isRefreshing: Boolean, pullIndicatorOwned: Boolean)" not in refresh_layout
+    or "pullIndicatorOwned = pullRefreshActive && showWebPage" not in source
     or "MilaPullRefreshMorphIndicator(" not in source
     or "onPullProgress = pullIndicatorState::updateDistanceFraction" not in source
     or "class MilaPullRefreshIndicatorState" not in morph_indicator
