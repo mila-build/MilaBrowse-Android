@@ -196,6 +196,22 @@ for node in root.iter("node"):
 raise SystemExit(1)
 PY
 }
+node_dimensions() {
+  local file="$1" description="$2"
+  python3 - "$file" "$description" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+path, description = sys.argv[1:]
+root = ET.parse(path).getroot()
+for node in root.iter("node"):
+    if node.attrib.get("content-desc", "") == description:
+        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+        if match:
+            left, top, right, bottom = map(int, match.groups())
+            print(right - left, bottom - top)
+            raise SystemExit(0)
+raise SystemExit(f"Could not find popup bounds for: {description}")
+PY
+}
 node_enabled_desc() {
   local file="$1" prefix="$2"
   python3 - "$file" "$prefix" <<'PY'
@@ -554,6 +570,21 @@ read -r CONTEXT_LINK_X CONTEXT_LINK_Y <<< "$CONTEXT_LINK_POINT"
 adb shell input swipe "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" 1100
 wait_for_text "New tab" page-context-menu-open 12
 wait_for_text "Copy link" page-context-menu-open 5
+POPUP_SIZE="$(node_dimensions "$OUT/page-context-menu-open.xml" "Mila compact page context menu")"
+read -r POPUP_WIDTH_PX POPUP_HEIGHT_PX <<< "$POPUP_SIZE"
+DENSITY_DPI="$(adb shell wm density | tr -d '\r' | awk -F': ' '/Override density:/{value=$2} /Physical density:/{physical=$2} END{print value ? value : physical}')"
+if [[ ! "$DENSITY_DPI" =~ ^[0-9]+$ ]]; then
+  echo "Could not read emulator density for compact popup bounds: $DENSITY_DPI"
+  exit 1
+fi
+POPUP_WIDTH_DP=$((POPUP_WIDTH_PX * 160 / DENSITY_DPI))
+POPUP_HEIGHT_DP=$((POPUP_HEIGHT_PX * 160 / DENSITY_DPI))
+echo "Compact context menu bounds: ${POPUP_WIDTH_DP}dp x ${POPUP_HEIGHT_DP}dp"
+if (( POPUP_WIDTH_DP > 244 || POPUP_HEIGHT_DP > 176 )); then
+  echo "The long-press menu exceeds its compact bounds."
+  cat "$OUT/page-context-menu-open.xml"
+  exit 1
+fi
 capture_new_screen "page-context-menu-compact.png"
 adb shell input keyevent 4
 wait_for_text "Long press target link" context-menu-dismissed 10
