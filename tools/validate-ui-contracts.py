@@ -1027,8 +1027,8 @@ if (
     "private val MilaFastSheetMotionScheme" not in source
     or "spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness)" not in source
     or "tween(durationMillis = MilaTokens.Motion.transition" not in source
-    or "val transition = 280" not in design_system
-    or "val springStiffness = 320f" not in design_system
+    or "val transition = 320" not in design_system
+    or "val springStiffness = 280f" not in design_system
     or "activeMotionScheme = if (controller.reducedMotionEnabled)" not in source
 ):
     raise SystemExit("Modal-sheet spatial and effect transitions must use Mila's single shared motion tokens and respect Reduced Motion.")
