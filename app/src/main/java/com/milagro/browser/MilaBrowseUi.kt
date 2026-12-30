@@ -1726,7 +1726,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                                 quickLinks.forEach { bookmark ->
                                     val label=bookmark.title.ifBlank { Uri.parse(bookmark.url).host ?: bookmark.url }
                                     Surface(
-                                        modifier=Modifier.width(MilaTokens.Space.dp128).height(MilaTokens.Space.dp58)
+                                        modifier=Modifier.width(MilaTokens.Space.dp128).height(MilaTokens.Space.dp56)
                                             .clip(milaCorner(MilaTokens.Space.dp14))
                                             .milaButtonAction("Open bookmark $label") { controller.navigate(bookmark.url) },
                                         color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.30f),
