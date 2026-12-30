@@ -4918,9 +4918,9 @@ capture_full_settings "settings-privacy-security" "Privacy & security"
 press_system_back
 dump_ui "/data/local/tmp/mila-settings-after-privacy.xml" "$OUT/settings-after-privacy.xml"
 tap_node "$OUT/settings-after-privacy.xml" text "Performance"
-wait_for_ui_text "Block known trackers" "settings-performance-expanded"
+wait_for_ui_text "Ad blocker" "settings-performance-expanded"
 dump_ui "/data/local/tmp/mila-settings-performance-expanded.xml" "$OUT/settings-performance-expanded.xml"
-for control in "Data Saver" "Page cache" "Block known trackers"; do
+for control in "Data Saver" "Page cache" "Ad blocker"; do
   ensure_setting_text_reachable "$OUT/settings-performance-expanded.xml" "$control" \
     "/sdcard/mila-settings-performance-control.xml" || exit 1
   grep -Fq "text=\"$control\"" "$OUT/settings-performance-expanded.xml" || {
