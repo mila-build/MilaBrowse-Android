@@ -1329,7 +1329,8 @@ private fun BrowserScreen(controller: BrowserController) {
         browserPageMounted = showWebPage,
         hasModalSheet = controller.sheet != MilaSheet.NONE
     )
-    val pullRefreshActive = controller.pageRefreshActive
+    val pageRefreshInProgress = controller.pageRefreshActive
+    val pullRefreshActive = controller.isPullRefreshActive
     val reducedMotionEnabled = controller.reducedMotionEnabled
     // The Material 3 indicator reads this state during layout/draw. Native drag
     // updates therefore invalidate the indicator, not the toolbar or browser route.
@@ -1394,10 +1395,10 @@ private fun BrowserScreen(controller: BrowserController) {
                         onRefresh = {
                             if (shouldStartMilaPullRefresh(
                                     enabled = controller.swipeToRefreshEnabled,
-                                    refreshing = controller.pageRefreshActive
+                                    refreshing = pageRefreshInProgress
                                 )
                             ) {
-                                controller.reload()
+                                controller.pullToRefresh()
                             }
                         },
                         onGestureStart = controller::resetActivePullRefreshProbe,
@@ -1414,7 +1415,7 @@ private fun BrowserScreen(controller: BrowserController) {
                 update = { refreshLayout ->
                     refreshLayout.visibility = if (showWebPage) View.VISIBLE else View.INVISIBLE
                     refreshLayout.isEnabled = pullRefreshEnabled
-                    refreshLayout.syncRefreshing(pullRefreshActive && showWebPage)
+                    refreshLayout.syncRefreshing(pageRefreshInProgress && showWebPage)
                     refreshLayout.contentHost.setBackgroundColor(controller.webSurfaceColor)
                     controller.bindWebViewHost(refreshLayout.contentHost, tab)
                 }
@@ -1453,6 +1454,7 @@ private fun BrowserScreen(controller: BrowserController) {
                 MilaPullRefreshMorphIndicator(
                     state = pullIndicatorState,
                     isRefreshing = pullRefreshActive && showWebPage,
+                    reducedMotionEnabled = reducedMotionEnabled,
                     accent = pullIndicatorAccent,
                     surface = pullIndicatorSurface,
                     modifier = Modifier.align(Alignment.TopCenter).zIndex(3f)

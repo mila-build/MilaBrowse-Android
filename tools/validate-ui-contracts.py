@@ -462,10 +462,14 @@ if (
     "MilaPullRefreshLayout(" not in source
     or "MilaPullRefreshMorphIndicator(" not in source
     or "onPullProgress = pullIndicatorState::updateDistanceFraction" not in source
-    or "PullToRefreshDefaults.LoadingIndicator(" not in morph_indicator
     or "class MilaPullRefreshIndicatorState" not in morph_indicator
-    or "maxDistance = MilaTokens.Space.dp104" not in morph_indicator
-    or "containerColor = surface.copy(alpha = 0.94f)" not in morph_indicator
+    or "private val milaPullRefreshMShape = floatArrayOf(" not in morph_indicator
+    or "milaPullRefreshPointOnM(" not in morph_indicator
+    or "drawPath(" not in morph_indicator
+    or "drawCircle(" not in morph_indicator
+    or "milaPullRefreshArrowHeadProgress(morphProgress)" not in morph_indicator
+    or "controller.isPullRefreshActive" not in source
+    or "controller.pullToRefresh()" not in source
     or "FrameLayout(context)" not in refresh_layout
     or "MilaMorphIndicatorView(context)" in refresh_layout
     or "onPullProgress(gesture.displayFraction)" not in refresh_layout
@@ -482,7 +486,7 @@ if (
     or "androidx.swiperefreshlayout" in app_gradle
     or "expressiveIndicatorStateTracksPullOvershootAndReturnsToIdle" not in refresh_tests
 ):
-    raise SystemExit("Pull-to-refresh must use the official Material 3 Expressive seven-shape morph above WebView, report native drag progress, arbitrate top-edge gestures, and keep the WebView viewport stationary.")
+    raise SystemExit("Pull-to-refresh must render Mila's M-to-refresh-arrow morph above WebView, report native drag progress, arbitrate top-edge gestures, and keep the WebView viewport stationary.")
 if "AnimatedContent(" in section("private fun ProfilesSheet(", "@Composable\nprivate fun SharedSheetContent("):
     raise SystemExit("The morph animation belongs to pull-to-refresh, not the tabs toolbar.")
 refresh_test = smoke_test.split("# A single valid upward swipe", 1)[1].split("# Verify the complete in-memory identity", 1)[0]

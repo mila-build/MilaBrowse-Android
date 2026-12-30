@@ -304,7 +304,7 @@ timeout 15 adb exec-out screencap -p > "$OUT/tab-live-refresh-upward-negative.pn
 test -s "$OUT/tab-live-refresh-upward-negative.png"
 snapshot_state refresh-upward-negative
 
-echo "[5] Verify the Material 3 Expressive pull morph and refresh on release"
+echo "[5] Verify Mila's M-to-refresh-arrow morph and refresh on release"
 refresh_token_before="$refresh_token_after_upward"
 adb shell input swipe "$SWIPE_X" "$SWIPE_TOP" "$SWIPE_X" "$SWIPE_MORPH_END" 8000 >/dev/null 2>&1 &
 PULL_SWIPE_PID=$!
@@ -376,9 +376,9 @@ for y in range(height):
     previous = row
 if accent_pixels < 45:
     raise SystemExit(
-        f"No visible expressive pull morph in the top-center viewport: {accent_pixels} accent pixels."
+        f"No visible Mila M-to-arrow pull morph in the top-center viewport: {accent_pixels} accent pixels."
     )
-print(f"Material 3 Expressive pull morph visible: {accent_pixels} accent pixels.")
+print(f"Mila M-to-refresh-arrow morph visible: {accent_pixels} accent pixels.")
 PY
 then
   kill "$PULL_SWIPE_PID" >/dev/null 2>&1 || true

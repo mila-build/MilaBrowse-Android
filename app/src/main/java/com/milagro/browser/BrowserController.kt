@@ -372,6 +372,10 @@ class BrowserController(
         private set
     var wifiOnlyDownloads by mutableStateOf(false)
         private set
+    private var pullRefreshTabId by mutableStateOf<String?>(null)
+    val isPullRefreshActive: Boolean
+        get() = pullRefreshTabId != null && pullRefreshTabId == activeTabId
+
     var pageRefreshActive by mutableStateOf(false)
         private set
 
@@ -2037,6 +2041,7 @@ class BrowserController(
 
     fun closeTab(tabId: String, provideFeedback: Boolean = true) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (pullRefreshTabId == tabId) pullRefreshTabId = null
         if (provideFeedback) performImportantHapticFeedback()
         if (pageContextMenu?.tabId == tabId) {
             pageContextMenu = null
@@ -2707,6 +2712,7 @@ class BrowserController(
         stoppedPendingNavigationTabIds.add(tab.id)
         pendingWebViewLoads.remove(tab.id)
         pendingDoNotTrackNavigationUrls.remove(tab.id)
+        if (pullRefreshTabId == tab.id) pullRefreshTabId = null
         refreshingPageTabIds.remove(tab.id)
         syncPageRefreshActive()
         setTabPageProgress(tab.id, 0)
@@ -2881,6 +2887,14 @@ class BrowserController(
             sheet = MilaSheet.NONE
             screen = MilaScreen.BROWSER
         }
+    }
+
+    /** Only a user-initiated edge pull owns the expressive refresh morph. */
+    fun pullToRefresh() {
+        val tab = activeTab ?: return
+        if (tab.url == "about:blank" || pageRefreshActive) return
+        pullRefreshTabId = tab.id
+        reload()
     }
 
     fun goHome() {
@@ -3705,6 +3719,7 @@ class BrowserController(
 
             override fun onPageFinished(view: WebView, url: String?) {
                 if (webViews[tabId] === view) {
+                    if (pullRefreshTabId == tabId) pullRefreshTabId = null
                     refreshingPageTabIds.remove(tabId)
                     syncPageRefreshActive()
                 }
@@ -3762,6 +3777,7 @@ class BrowserController(
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
                     if (webViews[tabId] === view) {
+                        if (pullRefreshTabId == tabId) pullRefreshTabId = null
                         refreshingPageTabIds.remove(tabId)
                         syncPageRefreshActive()
                     }
@@ -3772,6 +3788,7 @@ class BrowserController(
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                 if (webViews[tabId] === view) {
+                    if (pullRefreshTabId == tabId) pullRefreshTabId = null
                     refreshingPageTabIds.remove(tabId)
                     syncPageRefreshActive()
                 }

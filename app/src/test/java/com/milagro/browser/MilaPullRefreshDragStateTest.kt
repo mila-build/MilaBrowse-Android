@@ -10,7 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 
 class MilaPullRefreshDragStateTest {
     @Test
-    fun expressiveIndicatorStateTracksPullOvershootAndReturnsToIdle() {
+    fun milaMorphIndicatorStateTracksPullOvershootAndReturnsToIdle() {
         val state = MilaPullRefreshIndicatorState(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
         assertEquals(0f, state.distanceFraction, 0f)
 
@@ -40,6 +40,14 @@ class MilaPullRefreshDragStateTest {
         state.animateToHiddenAsync()
         assertEquals(0f, state.distanceFraction, 0f)
         assertFalse(state.isAnimating)
+    }
+
+    @Test
+    fun milaMToArrowIndicatorRevealsArrowheadOnlyNearTheEndOfThePull() {
+        assertEquals(0f, milaPullRefreshArrowHeadProgress(0.50f), 0f)
+        assertEquals(0f, milaPullRefreshArrowHeadProgress(0.72f), 0f)
+        assertEquals(0.5f, milaPullRefreshArrowHeadProgress(0.86f), 0.001f)
+        assertEquals(1f, milaPullRefreshArrowHeadProgress(1f), 0f)
     }
 
     @Test
