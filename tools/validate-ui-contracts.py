@@ -1277,7 +1277,8 @@ if (
 ):
     raise SystemExit("Three-level UI density, pre-open preview policy and detached-but-retained WebViews must be covered by source and unit contracts.")
 if (
-    source.count("OutlinedTextField(") != source.count("colors = milaSearchFieldColors()"):
+    source.count("OutlinedTextField(") != source.count("colors = milaSearchFieldColors()")
+):
     raise SystemExit("All outlined text inputs must use the same theme-aware Mila input color treatment.")
 if (
     "GridCells.Adaptive(minSize = MilaTokens.Space.dp160)" not in tabs_manager
