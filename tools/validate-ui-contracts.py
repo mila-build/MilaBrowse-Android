@@ -1239,7 +1239,7 @@ if (
 ):
     raise SystemExit("Tab previews must be captured before opening, refreshed after idle/scroll and preserve the previous bitmap until replacement.")
 context_menu = section("private fun PageContextMenuSheet(", "private data class ContextMenuAction(")
-context_menu_actions = section("private fun ContextMenuActionRow(", "@Composable\\nprivate fun SiteInfoSheet(")
+context_menu_actions = section("private fun ContextMenuActionRow(", "@Composable\nprivate fun SiteInfoSheet(")
 context_menu_popup = section(
     "if (controller.sheet == MilaSheet.PAGE_CONTEXT_MENU && controller.pageContextMenu != null)",
     "if (keepModalSheetMounted)"
