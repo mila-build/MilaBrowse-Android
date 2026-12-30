@@ -3143,7 +3143,7 @@ for attempt in $(seq 1 8); do
   dump_ui "/data/local/tmp/mila-profile-tools-activity-expanded.xml" "$OUT/profile-tools-activity-expanded.xml"
   if grep -Fq 'content-desc="History"' "$OUT/profile-tools-activity-expanded.xml" &&
      grep -Fq 'content-desc="Downloads"' "$OUT/profile-tools-activity-expanded.xml" &&
-     grep -Fq 'content-desc="Stop"' "$OUT/profile-tools-activity-expanded.xml"; then
+     grep -Fq 'content-desc="Stop loading"' "$OUT/profile-tools-activity-expanded.xml"; then
     activity_expanded=true
     break
   fi

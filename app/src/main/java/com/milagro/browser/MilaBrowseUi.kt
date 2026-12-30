@@ -6140,9 +6140,11 @@ private fun ProfileMoreToolsContent(
         "Activity" -> buildList {
             add(Triple("History", Icons.Default.History) { onNavigateToScreen(MilaScreen.HISTORY) })
             add(Triple("Downloads", Icons.Default.Download) { onNavigateToScreen(MilaScreen.DOWNLOADS) })
-            if (controller.activeTab?.loading == true) {
-                add(Triple("Stop loading", Icons.Default.Pause) { controller.stopCurrentPageLoading() })
-            }
+            // Keep the profile-scoped Stop action discoverable in Activity even
+            // when the current page has finished loading; the tap is a no-op then.
+            add(Triple("Stop loading", Icons.Default.Pause) {
+                if (controller.activeTab?.loading == true) controller.stopCurrentPageLoading()
+            })
         }
         "Do Not Track" -> emptyList()
         else -> emptyList()
