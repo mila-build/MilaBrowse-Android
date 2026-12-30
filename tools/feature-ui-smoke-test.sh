@@ -308,7 +308,7 @@ read -r CONTEXT_LINK_X CONTEXT_LINK_Y <<< "$CONTEXT_LINK_POINT"
 adb shell input swipe "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" "$CONTEXT_LINK_X" "$CONTEXT_LINK_Y" 1100
 wait_for_text "Background" page-context-menu-open 12
 wait_for_text "Download" page-context-menu-open 5
-capture_new_screen "page-context-menu-compact.png"
+capture_new_screen "page-context-menu-before-refresh.png"
 adb shell input keyevent 4
 sleep 1
 dump_ui page-context-menu-dismissed
