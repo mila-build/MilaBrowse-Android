@@ -1987,8 +1987,11 @@ class BrowserController(
             tabVisitHistory.clear()
             tabVisitHistory.addAll(updatedHistory)
         }
-        // Tab previews are maintained asynchronously while the page is visible.
-        // Do not block tab selection on a new screenshot request.
+        // Capture the outgoing page once, before selection changes. It runs
+        // asynchronously and the switch itself never waits for the capture.
+        if (tabId != activeTabId) {
+            requestActiveTabPreviewCapture(allowWhileSheetOpen = true)
+        }
         // Chromium can change the address without a full navigation callback
         // (for example history.replaceState(), hash routes and SPA routing).
         // Capture the live URL/title for the toolbar, but never reload the document.
@@ -2321,8 +2324,9 @@ class BrowserController(
         if (privateMode) return
         val switchingProfile = profileId != activeProfileId
         if (switchingProfile) rememberCurrentTabForBack()
-        // The outgoing profile's preview was refreshed while it was visible.
-        // Switching profile identity must remain a state-only operation.
+        // Capture the outgoing profile's visible page asynchronously before
+        // switching, so its tab card is up to date when the user returns.
+        if (switchingProfile) requestActiveTabPreviewCapture(allowWhileSheetOpen = true)
         val targetProfile = profiles.firstOrNull { it.id == profileId } ?: return
         if (!canOpenIsolatedProfile(targetProfile, profileIsolationAvailable)) {
             toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
@@ -4277,13 +4281,33 @@ class BrowserController(
      * Each new scroll event replaces the previous callback, so a long scroll produces
      * one PixelCopy request instead of taking a screenshot on every movement.
      */
+    /**
+     * Capture the currently visible page once, without waiting for it to finish.
+     * Used before a tab switch, profile switch or sheet opening so the tab grid
+     * always shows a fresh lightweight thumbnail for the page the user just left.
+     */
+    private fun requestActiveTabPreviewCapture(allowWhileSheetOpen: Boolean = false) {
+        if (privateMode || !showTabPreviews || !activityResumed) return
+        if (screen != MilaScreen.BROWSER) return
+        val tabId = activeTabId.takeIf { it.isNotBlank() } ?: return
+        val view = webViews[tabId] ?: return
+        scheduleTabPreviewCapture(
+            tabId,
+            view,
+            delayMillis = 0L,
+            allowWhileSheetOpen = allowWhileSheetOpen
+        )
+    }
+
     private fun scheduleTabPreviewCapture(
         tabId: String,
         view: WebView,
-        delayMillis: Long = 96L
+        delayMillis: Long = 96L,
+        allowWhileSheetOpen: Boolean = false
     ) {
         if (privateMode || !showTabPreviews || !activityResumed ||
-            screen != MilaScreen.BROWSER || sheet != MilaSheet.NONE || activeTabId != tabId
+            screen != MilaScreen.BROWSER ||
+            (sheet != MilaSheet.NONE && !allowWhileSheetOpen) || activeTabId != tabId
         ) return
 
         previewCaptureRunnables.remove(tabId)?.let(webViewUpdateHandler::removeCallbacks)
@@ -4296,7 +4320,7 @@ class BrowserController(
                 webViews[tabId] !== view ||
                 activeTabId != tabId ||
                 screen != MilaScreen.BROWSER ||
-                sheet != MilaSheet.NONE ||
+                (sheet != MilaSheet.NONE && !allowWhileSheetOpen) ||
                 !activityResumed ||
                 !showTabPreviews ||
                 !view.isAttachedToWindow ||
@@ -4304,7 +4328,7 @@ class BrowserController(
             ) return@Runnable
 
             val latestTab = tabs.firstOrNull { it.id == tabId } ?: return@Runnable
-            capturePreview(view, latestTab)
+            capturePreview(view, latestTab, allowWhileSheetOpen = allowWhileSheetOpen)
         }
         previewCaptureRunnables[tabId] = captureRunnable
         webViewUpdateHandler.postDelayed(captureRunnable, delayMillis.coerceAtLeast(0L))
@@ -4313,12 +4337,14 @@ class BrowserController(
     private fun capturePreview(
         view: WebView,
         tab: BrowserTab,
-        onComplete: (() -> Unit)? = null
+        onComplete: (() -> Unit)? = null,
+        allowWhileSheetOpen: Boolean = false
     ) {
         fun complete() { runCatching { onComplete?.invoke() } }
         if (
             privateMode || !activityResumed || !showTabPreviews ||
-            screen != MilaScreen.BROWSER || sheet != MilaSheet.NONE ||
+            screen != MilaScreen.BROWSER ||
+            (sheet != MilaSheet.NONE && !allowWhileSheetOpen) ||
             activeTabId != tab.id || webViews[tab.id] !== view ||
             !view.isAttachedToWindow || view.visibility != View.VISIBLE ||
             view.width <= 0 || view.height <= 0
@@ -4368,7 +4394,7 @@ class BrowserController(
                             activityResumed = activityResumed,
                             latestCapture = previewCaptureVersions[tab.id] == captureToken,
                             isActiveTab = activeTabId == tab.id,
-                            noOverlay = sheet == MilaSheet.NONE,
+                            noOverlay = sheet == MilaSheet.NONE || allowWhileSheetOpen,
                             viewAttached = view.isAttachedToWindow,
                             viewVisible = view.visibility == View.VISIBLE
                         )
@@ -4380,7 +4406,8 @@ class BrowserController(
                             tab = tab,
                             bitmap = bitmap,
                             token = captureToken,
-                            onComplete = onComplete
+                            onComplete = onComplete,
+                            allowWhileSheetOpen = allowWhileSheetOpen
                         )
                     } else {
                         if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
@@ -4405,7 +4432,8 @@ class BrowserController(
         tab: BrowserTab,
         bitmap: Bitmap,
         token: Long,
-        onComplete: (() -> Unit)? = null
+        onComplete: (() -> Unit)? = null,
+        allowWhileSheetOpen: Boolean = false
     ) {
         if (previewCaptureVersions[tab.id] != token) {
             bitmap.recycle()
@@ -4437,7 +4465,7 @@ class BrowserController(
                         !showTabPreviews ||
                         activeTabId != tab.id ||
                         screen != MilaScreen.BROWSER ||
-                        sheet != MilaSheet.NONE ||
+                        (sheet != MilaSheet.NONE && !allowWhileSheetOpen) ||
                         previewCaptureVersions[tab.id] != token
                     ) {
                         temporaryFile.delete()
@@ -7418,9 +7446,10 @@ class BrowserController(
     }
 
     fun openProfiles() {
-        // Show Profiles immediately; preview capture happens asynchronously
-        // while browsing and never holds the toolbar click path.
+        // Show Profiles immediately and start one non-blocking thumbnail capture
+        // of the visible page, so the grid is fresh without delaying the tap.
         screen = MilaScreen.BROWSER
+        requestActiveTabPreviewCapture()
         sheet = MilaSheet.PROFILES
     }
 

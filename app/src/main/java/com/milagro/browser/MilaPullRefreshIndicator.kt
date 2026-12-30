@@ -1,36 +1,47 @@
 package com.milagro.browser
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Synchronous state bridge from the Android WebView touch recognizer to Mila's
- * Material 3 Expressive contained loading morph.
+ * M-to-refresh-arrow morph.
  *
  * Updating this state is a single snapshot write on the UI thread. It does not
  * enqueue a coroutine for every MotionEvent and the WebView viewport never moves.
@@ -156,18 +167,39 @@ internal class MilaPullRefreshIndicatorState(
 }
 
 /**
- * Material 3 Expressive contained morph used for the browser's pull-to-refresh.
- * Progress is read in the graphics/draw phases so each MotionEvent updates the
- * indicator without scheduling a coroutine or shifting the WebView viewport.
+ * Mila's M-to-refresh-arrow morph, composed above the WebView surface.
+ * The M shape bends into a circular reload arrow as the finger passes the
+ * threshold; the arrow head appears near release and the ring spins while the
+ * page reloads. Progress is read only in the graphics/draw phases, so each
+ * MotionEvent invalidates the indicator layer and never recomposes the page.
  */
-internal const val MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP = 50f
-internal const val MILA_PULL_REFRESH_INDICATOR_SIZE_DP = 40f
+private val milaPullRefreshMShape = floatArrayOf(
+    -1f, 0.72f, -1f, -0.78f,
+    -0.28f, 0.18f, 0f, -0.36f,
+    0.28f, 0.18f, 1f, -0.78f,
+    1f, 0.72f
+)
 
+internal fun milaPullRefreshArrowHeadProgress(progress: Float): Float =
+    ((progress.coerceIn(0f, 1f) - 0.72f) / 0.28f).coerceIn(0f, 1f)
+
+private fun milaPullRefreshPointOnM(fraction: Float): Pair<Float, Float> {
+    val segmentCount = milaPullRefreshMShape.size / 2 - 1
+    val scaled = fraction.coerceIn(0f, 1f) * segmentCount
+    val segment = minOf(segmentCount - 1, scaled.toInt())
+    val local = scaled - segment
+    val x1 = milaPullRefreshMShape[segment * 2]
+    val y1 = milaPullRefreshMShape[segment * 2 + 1]
+    val x2 = milaPullRefreshMShape[(segment + 1) * 2]
+    val y2 = milaPullRefreshMShape[(segment + 1) * 2 + 1]
+    return (x1 + (x2 - x1) * local) to (y1 + (y2 - y1) * local)
+}
+
+internal const val MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP = 104f
+internal const val MILA_PULL_REFRESH_INDICATOR_SIZE_DP = 52f
 internal fun milaPullRefreshIndicatorOffsetDp(progress: Float): Float =
-    (MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP * progress.coerceIn(0f, 1f)) -
-        MILA_PULL_REFRESH_INDICATOR_SIZE_DP
+    10f + 38f * progress.coerceIn(0f, 1f)
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MilaPullRefreshMorphIndicator(
     state: MilaPullRefreshIndicatorState,
@@ -178,10 +210,24 @@ internal fun MilaPullRefreshMorphIndicator(
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current.density
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(isRefreshing, reducedMotionEnabled) {
+        rotation.snapTo(0f)
+        if (isRefreshing && !reducedMotionEnabled) {
+            while (isActive) {
+                rotation.animateTo(
+                    targetValue = 360f,
+                    animationSpec = tween(durationMillis = 750, easing = LinearEasing)
+                )
+                rotation.snapTo(0f)
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(MilaTokens.Space.dp50)
+            .height(MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP.dp)
             .clipToBounds()
             .semantics(mergeDescendants = true) {
                 // Drag progress is draw-only. Reading it here invalidates the
@@ -192,35 +238,90 @@ internal fun MilaPullRefreshMorphIndicator(
     ) {
         val indicatorModifier = Modifier
             .align(Alignment.TopCenter)
-            .size(MilaTokens.Space.dp40)
+            .size(MILA_PULL_REFRESH_INDICATOR_SIZE_DP.dp)
             .graphicsLayer {
                 val progress = if (isRefreshing) 1f else state.distanceFraction.coerceIn(0f, 1.15f)
+                val morph = progress.coerceIn(0f, 1f)
                 translationY = milaPullRefreshIndicatorOffsetDp(progress) * density
-                alpha = if (isRefreshing) 1f else (progress * 2.5f).coerceIn(0f, 1f)
+                alpha = if (isRefreshing) 1f else (progress * 4f).coerceIn(0f, 1f)
+                scaleX = 0.72f + 0.28f * morph
+                scaleY = scaleX
             }
+        Canvas(indicatorModifier) {
+            val progress = if (isRefreshing) 1f else state.distanceFraction.coerceIn(0f, 1.15f)
+            val morph = progress.coerceIn(0f, 1f)
+            if (!isRefreshing && progress <= 0.001f) return@Canvas
 
-        if (isRefreshing && !reducedMotionEnabled) {
-            ContainedLoadingIndicator(
-                modifier = indicatorModifier,
-                containerColor = surface.copy(alpha = 0.96f),
-                indicatorColor = accent
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = 14.dp.toPx()
+            val strokeWidth = 2.8.dp.toPx()
+
+            // Soft floating surface so the morph stays readable over any page.
+            drawCircle(
+                color = surface.copy(alpha = 0.96f),
+                radius = size.minDimension * 0.45f,
+                center = center
             )
-        } else {
-            ContainedLoadingIndicator(
-                progress = { state.distanceFraction },
-                modifier = indicatorModifier.drawWithContent {
-                    val progress = state.distanceFraction
-                    if (progress > 1f) {
-                        rotate(degrees = -(progress - 1f) * 180f) {
-                            this@drawWithContent.drawContent()
-                        }
-                    } else if (progress > 0f) {
-                        drawContent()
-                    }
-                },
-                containerColor = surface.copy(alpha = 0.96f),
-                indicatorColor = accent
+            drawCircle(
+                color = accent.copy(alpha = 0.16f),
+                radius = size.minDimension * 0.45f,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
             )
+
+            rotate(rotation.value, pivot = center) {
+                val path = Path()
+                val sampleCount = 32
+                for (index in 0..sampleCount) {
+                    val fraction = index / sampleCount.toFloat()
+                    val from = milaPullRefreshPointOnM(fraction)
+                    val angle = Math.toRadians(132.0 + fraction.toDouble() * 292.0)
+                    val targetX = cos(angle).toFloat() * 0.88f
+                    val targetY = sin(angle).toFloat() * 0.88f
+                    val x = (from.first + (targetX - from.first) * morph) * radius
+                    val y = (from.second + (targetY - from.second) * morph) * radius
+                    val point = Offset(center.x + x, center.y + y)
+                    if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                }
+                drawPath(
+                    path = path,
+                    color = accent,
+                    style = Stroke(
+                        width = strokeWidth,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+
+                val arrowProgress = if (isRefreshing) 1f else milaPullRefreshArrowHeadProgress(morph)
+                if (arrowProgress > 0.001f) {
+                    val endAngle = Math.toRadians(424.0)
+                    val endX = center.x + cos(endAngle).toFloat() * radius * 0.88f
+                    val endY = center.y + sin(endAngle).toFloat() * radius * 0.88f
+                    val tangentX = -sin(endAngle).toFloat()
+                    val tangentY = cos(endAngle).toFloat()
+                    val arrowLength = 5.2.dp.toPx() * arrowProgress
+                    val backX = endX - tangentX * arrowLength
+                    val backY = endY - tangentY * arrowLength
+                    val sideX = -tangentY * arrowLength * 0.72f
+                    val sideY = tangentX * arrowLength * 0.72f
+                    val arrowColor = accent.copy(alpha = arrowProgress)
+                    drawLine(
+                        color = arrowColor,
+                        start = Offset(endX, endY),
+                        end = Offset(backX + sideX, backY + sideY),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = arrowColor,
+                        start = Offset(endX, endY),
+                        end = Offset(backX - sideX, backY - sideY),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
         }
     }
 }

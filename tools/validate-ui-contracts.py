@@ -563,10 +563,11 @@ if (
     or "MilaPullRefreshMorphIndicator(" not in source
     or "onPullProgress = pullIndicatorState::updateDistanceFraction" not in source
     or "class MilaPullRefreshIndicatorState" not in morph_indicator
-    or "ContainedLoadingIndicator(" not in morph_indicator
-    or "ExperimentalMaterial3ExpressiveApi" not in morph_indicator
-    or "progress = { state.distanceFraction }" not in morph_indicator
+    or "private val milaPullRefreshMShape" not in morph_indicator
+    or "milaPullRefreshArrowHeadProgress" not in morph_indicator
+    or "rotation.animateTo(" not in morph_indicator
     or "milaPullRefreshIndicatorOffsetDp(progress)" not in morph_indicator
+    or "milaPullRefreshPointOnM(fraction)" not in morph_indicator
     or ".graphicsLayer {" not in morph_indicator
     or "MILA_PULL_REFRESH_THRESHOLD_DP = 80f" not in refresh_layout
     or "controller.isPullRefreshActive" not in source
@@ -1113,8 +1114,8 @@ if (
     "private val MilaFastSheetMotionScheme" not in source
     or "spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness)" not in source
     or "tween(durationMillis = MilaTokens.Motion.transition" not in source
-    or "val transition = 320" not in design_system
-    or "val springStiffness = 280f" not in design_system
+    or "val transition = 200" not in design_system
+    or "val springStiffness = 650f" not in design_system
     or "activeMotionScheme = if (controller.reducedMotionEnabled)" not in source
 ):
     raise SystemExit("Modal-sheet spatial and effect transitions must use Mila's single shared motion tokens and respect Reduced Motion.")
@@ -1329,7 +1330,7 @@ if (
     or "shouldRefreshTabPreviewBeforeOpening" in controller
     or "TAB_PREVIEW_REFRESH_INTERVAL_MILLIS" in controller
     or "refreshActiveTabPreview" in controller
-    or "capturePreview(view, latestTab)" not in controller
+    or "capturePreview(view, latestTab, allowWhileSheetOpen = allowWhileSheetOpen)" not in controller
     or "scheduleTabPreviewCapture(activeTabId, activeView, delayMillis = 0L)" not in controller_section("fun setPreviews(", "fun updateHomeQuickLinks(")
     or "thumbnailPath = null" in controller_section("override fun onPageStarted(", "override fun doUpdateVisitedHistory(")
 ):
@@ -1423,11 +1424,12 @@ if (
 
 indicator_source = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshIndicator.kt").read_text(encoding="utf-8")
 if (
-    "MILA_PULL_REFRESH_INDICATOR_SIZE_DP = 40f" not in indicator_source
-    or "MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP = 50f" not in indicator_source
-    or ".height(MilaTokens.Space.dp50)" not in indicator_source
-    or ".size(MilaTokens.Space.dp40)" not in indicator_source
+    "MILA_PULL_REFRESH_INDICATOR_SIZE_DP = 52f" not in indicator_source
+    or "MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP = 104f" not in indicator_source
+    or ".height(MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP.dp)" not in indicator_source
+    or ".size(MILA_PULL_REFRESH_INDICATOR_SIZE_DP.dp)" not in indicator_source
+    or "milaPullRefreshMShape" not in indicator_source
 ):
-    raise SystemExit("Pull-to-refresh must use the requested 40 dp morph in a 50 dp overlay.")
+    raise SystemExit("Pull-to-refresh must draw the M-to-arrow morph inside the 104 dp overlay.")
 
 print("Settings categories, New Tab ownership, ad filtering, shared Protection/Do Not Track controls, default browser role and external app-link policy passed source guards.")

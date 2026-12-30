@@ -352,10 +352,10 @@ internal object MilaTokens {
         // Reduced-motion mode remains effectively instant.
         const val reduceMotionByDefault = false
         const val none = 1
-        // A perceptible shared transition for route, sheet, toolbar and tab UI.
-        // Keep it short enough for navigation while avoiding the blink-like 180 ms fade.
-        const val transition = 320
-        const val springStiffness = 280f
+        // A quick, confident shared transition for route, sheet, toolbar and tab UI.
+        // 200 ms reads as responsive; slower values make every tap feel delayed.
+        const val transition = 200
+        const val springStiffness = 650f
     }
 }
 

@@ -742,14 +742,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     var suppressToolsSheetReturn by remember { mutableStateOf(false) }
     val navigateFromToolsSheet: (MilaScreen) -> Unit = { destination ->
         suppressToolsSheetReturn = true
-        // Publish the destination immediately; only the visual sheet dismissal
-        // remains animated, so a tool action never waits for the exit animation.
-        controller.screen = destination
+        // Navigate on the same frame as the tap. The shared sheet host keeps the
+        // old sheet composed only for its exit motion; the action never waits for it.
+        controller.navigateToScreen(destination)
         sheetScope.launch {
             try {
                 if (sheetState.isVisible) sheetState.hide()
             } finally {
-                controller.navigateToScreen(destination)
                 suppressToolsSheetReturn = false
             }
         }
@@ -909,7 +908,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 .statusBarsPadding()
                 .padding(top = fallbackStatusBarPadding)
                 .navigationBarsPadding()
-                .imePadding()
+            // Do not apply imePadding to the browser root: a resizing WebView
+            // viewport reflows the page and moves popups when the keyboard
+            // opens. Only text-entry surfaces such as Home handle IME insets.
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = browserRootModifier) {
                 // Keep BrowserScreen composed underneath app destinations so its
@@ -1439,6 +1440,7 @@ private fun BrowserScreen(controller: BrowserController) {
                 NewTabPage(
                     controller,
                     Modifier.fillMaxSize()
+                        .imePadding()
                         .alpha(if (addressEditing) 0f else 1f)
                 )
             } else if (isBrowserScreen) {

@@ -333,7 +333,9 @@ internal fun MilaInputSurface(
     val shape = when (style) {
         MilaInputSurfaceStyle.HOME_SEARCH -> milaCorner(MilaTokens.Layout.Omnibox.searchCorner)
         MilaInputSurfaceStyle.OMNIBOX -> milaCorner(MilaTokens.Layout.Omnibox.addressCorner)
-        MilaInputSurfaceStyle.TAB_SEARCH -> milaCorner(MilaTokens.Space.dp14)
+        // Tab search is a rounded pill, not a boxed field: it matches the
+        // search bar language used on Home and in the omnibox.
+        MilaInputSurfaceStyle.TAB_SEARCH -> milaCorner(MilaTokens.Space.dp24)
     }
     val fill = when (style) {
         MilaInputSurfaceStyle.HOME_SEARCH -> milaBlendColor(
@@ -342,17 +344,21 @@ internal fun MilaInputSurface(
             0.06f
         )
         MilaInputSurfaceStyle.OMNIBOX -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f)
-        MilaInputSurfaceStyle.TAB_SEARCH -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+        MilaInputSurfaceStyle.TAB_SEARCH -> milaBlendColor(
+            MaterialTheme.colorScheme.surfaceVariant,
+            profileAccent,
+            0.06f
+        )
     }
     val height = when (style) {
         MilaInputSurfaceStyle.HOME_SEARCH -> MilaTokens.Layout.Omnibox.searchHeight
         MilaInputSurfaceStyle.OMNIBOX -> MilaTokens.Layout.Omnibox.addressHeight
-        MilaInputSurfaceStyle.TAB_SEARCH -> MilaTokens.Space.dp42
+        MilaInputSurfaceStyle.TAB_SEARCH -> MilaTokens.Space.dp46
     }
     val stroke = if (style == MilaInputSurfaceStyle.TAB_SEARCH && focused) {
-        profileAccent.copy(alpha = 0.78f)
+        profileAccent.copy(alpha = 0.82f)
     } else {
-        MaterialTheme.colorScheme.outlineVariant
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
     }
     Box(
         modifier = modifier

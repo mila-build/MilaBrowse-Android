@@ -50,13 +50,13 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
-    fun expressiveMorphUsesFortyDpShapeInsideFiftyDpOverlay() {
-        assertEquals(40f, MILA_PULL_REFRESH_INDICATOR_SIZE_DP, 0f)
-        assertEquals(50f, MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP, 0f)
-        assertEquals(-40f, milaPullRefreshIndicatorOffsetDp(0f), 0f)
-        assertEquals(-15f, milaPullRefreshIndicatorOffsetDp(0.5f), 0f)
-        assertEquals(10f, milaPullRefreshIndicatorOffsetDp(1f), 0f)
-        assertEquals(10f, milaPullRefreshIndicatorOffsetDp(1.15f), 0f)
+    fun expressiveMorphUsesFiftyTwoDpShapeInsideHundredFourDpOverlay() {
+        assertEquals(52f, MILA_PULL_REFRESH_INDICATOR_SIZE_DP, 0f)
+        assertEquals(104f, MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP, 0f)
+        assertEquals(10f, milaPullRefreshIndicatorOffsetDp(0f), 0f)
+        assertEquals(29f, milaPullRefreshIndicatorOffsetDp(0.5f), 0f)
+        assertEquals(48f, milaPullRefreshIndicatorOffsetDp(1f), 0f)
+        assertEquals(48f, milaPullRefreshIndicatorOffsetDp(1.15f), 0f)
     }
 
     @Test
@@ -64,10 +64,9 @@ class MilaPullRefreshDragStateTest {
         assertEquals(0f, milaPullRefreshMorphFraction(0f), 0f)
         assertEquals(0.5f, milaPullRefreshMorphFraction(0.5f), 0f)
         assertEquals(1f, milaPullRefreshMorphFraction(1.15f), 0f)
-        assertEquals(-40f, milaPullRefreshIndicatorOffsetDp(0f), 0f)
-        assertEquals(-15f, milaPullRefreshIndicatorOffsetDp(0.5f), 0f)
-        assertEquals(10f, milaPullRefreshIndicatorOffsetDp(1f), 0f)
-        assertEquals(10f, milaPullRefreshIndicatorOffsetDp(1.15f), 0f)
+        assertEquals(0f, milaPullRefreshArrowHeadProgress(0f), 0.001f)
+        assertEquals(0f, milaPullRefreshArrowHeadProgress(0.7f), 0.001f)
+        assertEquals(1f, milaPullRefreshArrowHeadProgress(1f), 0.001f)
     }
 
     @Test
