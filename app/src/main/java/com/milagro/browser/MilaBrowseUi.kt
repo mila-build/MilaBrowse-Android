@@ -970,7 +970,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     val anchorGap = MilaTokens.Layout.ContextMenu.anchorGap
                     val availablePopupWidth = (maxWidth - safeInset * 2).coerceAtLeast(MilaTokens.Space.dp1)
                     val availablePopupHeight = (maxHeight - safeInset * 2).coerceAtLeast(MilaTokens.Space.dp1)
-                    val popupWidth = minOf(MilaTokens.Space.dp260, availablePopupWidth)
+                    val popupWidth = minOf(MilaTokens.Layout.ContextMenu.maxWidth, availablePopupWidth)
                     val popupWidthPx = with(density) { popupWidth.roundToPx() }
                     val safeInsetPx = with(density) { safeInset.roundToPx() }
                     val anchorGapPx = with(density) { anchorGap.roundToPx() }
