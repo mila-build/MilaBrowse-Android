@@ -15,6 +15,9 @@ pull_refresh = (ROOT / "app/src/main/java/com/milagro/browser/MilaPullRefreshLay
 controller = (ROOT / "app/src/main/java/com/milagro/browser/BrowserController.kt").read_text(encoding="utf-8")
 models = (ROOT / "app/src/main/java/com/milagro/browser/BrowserModels.kt").read_text(encoding="utf-8")
 materialization_tests = (ROOT / "app/src/test/java/com/milagro/browser/WebViewMaterializationTest.kt").read_text(encoding="utf-8")
+page_context_tests = (ROOT / "app/src/test/java/com/milagro/browser/MilaPageContextMenuPolicyTest.kt").read_text(encoding="utf-8")
+ui_policy_tests = (ROOT / "app/src/test/java/com/milagro/browser/MilaBrowserUiPolicyTest.kt").read_text(encoding="utf-8")
+settings_tests = (ROOT / "app/src/test/java/com/milagro/browser/BrowserSettingsTest.kt").read_text(encoding="utf-8")
 adblocker = (ROOT / "app/src/main/java/com/milagro/browser/AdBlocker.kt").read_text(encoding="utf-8")
 smoke_test = (ROOT / "tools/rebuild-v1-smoke-test.sh").read_text(encoding="utf-8")
 feature_smoke_test = (ROOT / "tools/feature-ui-smoke-test.sh").read_text(encoding="utf-8")
@@ -1187,5 +1190,91 @@ if (
     or "NonCancellable + Dispatchers.Main" not in regular_download_prepare
 ):
     raise SystemExit("Regular download cookie lookup, storage setup and first Fetch-manager creation must happen off the click path.")
+
+if (
+    "internal fun MilaPillAction(" not in component_engine
+    or "MilaPillAction(" not in section("private fun ProfileEditorPickerPill(", "@Composable\nprivate fun TabGroupBadge(")
+    or "MilaProfileChip(" not in section("private fun ProfileSwitcherButton(", "@Composable\nprivate fun NewTabPage(")
+    or "MilaProfileChip(" not in section("private fun ProfileMoreToolsContent(", "@Composable\nprivate fun MilaCenteredIconLabelContent(")
+    or "MilaPillAction(" not in section("private fun ToolIconAction(", "@Composable\nprivate fun ProfileManagerActionButton(")
+    or "MilaPillAction(" not in section("private fun ProfileToolActionRow(", "@Composable\nprivate fun CompactNavigationAction(")
+    or "MilaPillAction(" not in section("private fun ProfileManagerActionButton(", "@Composable\nprivate fun TabSelectionOrb(")
+    or "MilaSettingAction(" not in section("private fun SettingAction(", "@Composable\nprivate fun SettingActionHelpRow(")
+    or "MilaSettingAction(" not in component_engine
+    or "MilaCheckboxControl(" not in source
+    or "MilaCheckboxControl(" not in component_engine
+    or "LocalMilaAnimationsEnabled" not in design_system
+    or '"Orbs"' in component_engine
+    or '"On"' in component_engine
+    or "LocalMilaUiDensity provides controller.interfaceDensity" not in source
+    or "LocalMilaUiDensity" not in component_engine
+    or "chipHeightSpacious" not in design_system
+    or "controlSpaciousMinHeight" not in design_system
+    or '"Spacious"' not in section("private fun AppearanceSettingsContent(", "@Composable\nprivate fun ScriptsScreen(")
+    or "animateColorAsState(" not in section("private fun SettingSwitch(", "@Composable\nprivate fun SettingChoice(")
+    or "animateColorAsState(" not in section("private fun SettingsCategoryAccordion(", "@Composable\nprivate fun SettingCheckOption(")
+):
+    raise SystemExit("Profile pills, New Tab selector, profile tools, settings controls and density must use the shared Mila component/token system.")
+profile_quick_actions = section("private fun ProfileMoreToolsContent(", "@Composable\nprivate fun MilaCenteredIconLabelContent(")
+if (
+    'label = "Stop"' not in profile_quick_actions
+    or 'label = "Pause"' not in profile_quick_actions
+    or 'label = "Clear Cache"' not in profile_quick_actions
+    or "stopCurrentPageLoadingFromProfileTools" not in profile_quick_actions
+    or "pauseCurrentPageMedia" not in controller
+    or "clearWebViewResourceCache" not in profile_quick_actions
+    or "WebView's resource cache is shared across profiles" not in profile_quick_actions
+    or "clearCurrentProfileWebViewCache" in controller
+    or "WebView cache cleared for all profiles" not in controller
+):
+    raise SystemExit("Profile More tools must expose Stop, Pause and transparent app-wide Clear Cache using Android's actual WebView cache scope.")
+if (
+    "shouldRefreshTabPreviewBeforeOpening(" not in controller
+    or "TAB_PREVIEW_REFRESH_INTERVAL_MILLIS = 6_000L" not in controller
+    or "scheduleTabPreviewCapture(" not in controller_section("fun setPreviews(", "fun updateHomeQuickLinks(")
+    or "capturePreview(view, latestTab) {" not in controller
+    or "thumbnailPath = null" in controller_section("override fun onPageStarted(", "override fun doUpdateVisitedHistory(")
+    or "LocalMilaUiDensity" not in design_system
+    or "Spacious" not in models
+):
+    raise SystemExit("Tab previews must be captured before opening, refreshed after idle/scroll and preserve the previous bitmap until replacement.")
+if (
+    "cachedLongPressEditable) return@setOnLongClickListener false" not in controller
+    or "shouldOpenMilaContextMenuAbove(" not in source
+    or "shouldOpenMilaContextMenuAbove(" not in models
+    or "onlyLinksImagesAndVideosOpenTheCustomContextMenu" not in page_context_tests
+    or "ordinaryPageTextDoesNotOpenTheFloatingContextMenu" not in page_context_tests
+    or "editableTargetsAlwaysKeepNativeTextAndFormSelection" not in page_context_tests
+    or "floatingMenuPrefersTheSideWithMoreAvailableSpace" not in page_context_tests
+    or "phoneEmailAndGeoTargetsKeepNativeWebViewActions" not in page_context_tests
+):
+    raise SystemExit("Long press must preserve native text/edit selection, intercept only web objects, and place its overlay on the roomier side.")
+if (
+    "normalizeInterfaceDensity(" not in controller
+    or "normalizeInterfaceDensity(" not in models
+    or "interfaceDensityIsNormalizedToOneOfThreeSharedModes" not in ui_policy_tests
+    or "tabManagerRefreshesMissingOrStalePreviewsBeforeOpening" not in ui_policy_tests
+    or "shouldDetachInactiveWebViewFromHost(" not in controller
+    or "inactiveRetainedWebViewsDetachWithoutDestroyingTheirDocuments" not in materialization_tests
+):
+    raise SystemExit("Three-level UI density, pre-open preview policy and detached-but-retained WebViews must be covered by source and unit contracts.")
+if (
+    source.count("OutlinedTextField(") != source.count("colors = milaSearchFieldColors()"):
+    raise SystemExit("All outlined text inputs must use the same theme-aware Mila input color treatment.")
+if (
+    "GridCells.Adaptive(minSize = MilaTokens.Space.dp160)" not in tabs_manager
+    or "GridCells.Adaptive(minSize = MilaTokens.Space.dp160)" not in general
+    or "page-tools-updated.png" not in feature_smoke_test
+    or "profile-tools-pills-updated.png" not in feature_smoke_test
+    or "profile-tools-expanded-updated.png" not in feature_smoke_test
+    or "profile-editor-icon-pill-updated.png" not in feature_smoke_test
+    or "profiles-manager-updated.png" not in feature_smoke_test
+    or "tabs-preview-grid-updated.png" not in feature_smoke_test
+    or "webview-page-updated.png" not in feature_smoke_test
+    or "settings-overview-updated.png" not in feature_smoke_test
+    or "settings-appearance-updated.png" not in feature_smoke_test
+    or "settings-density-options-updated.png" not in feature_smoke_test
+):
+    raise SystemExit("Tabs, Page tools and Settings must use responsive layouts and the build must produce fresh screenshots of the updated surfaces.")
 
 print("Settings categories, New Tab ownership, ad filtering, shared Protection/Do Not Track controls, default browser role and external app-link policy passed source guards.")

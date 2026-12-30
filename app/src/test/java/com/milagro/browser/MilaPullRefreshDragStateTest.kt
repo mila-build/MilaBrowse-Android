@@ -77,7 +77,7 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
-    fun refreshTriggersAtTheOriginalOneHundredFourDpPullDistance() {
+    fun refreshTriggersAtMaterialThreeEightyDpPullDistance() {
         val drag = MilaPullRefreshDragState(8f, 80f, 92f)
         drag.begin(0f, 0f, true)
         assertTrue(drag.shouldIntercept(0f, 80f))

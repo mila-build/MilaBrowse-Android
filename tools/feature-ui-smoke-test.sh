@@ -245,6 +245,11 @@ wait_for_text() {
   cat "$OUT/$name.xml"
   return 1
 }
+capture_new_screen() {
+  local name="$1"
+  timeout 15 adb exec-out screencap -p > "$OUT/$name"
+  test -s "$OUT/$name"
+}
 state_json() {
   curl --silent --fail http://127.0.0.1:8765/state
 }
@@ -278,7 +283,7 @@ timeout 15 adb exec-out screencap -p > "$OUT/initial-page.png"
 test -s "$OUT/initial-page.png"
 snapshot_state initial
 
-# Use the emulator's actual pixel dimensions. The pull travels farther than Mila's 104 dp threshold.
+# Use the emulator's actual pixel dimensions. The pull travels to the Material 3 Expressive 80 dp threshold.
 DISPLAY_SIZE="$(adb shell wm size | tr -d '\r' | awk -F': ' '/Physical size:/{print $2}' | tail -1)"
 if [[ ! "$DISPLAY_SIZE" =~ ^[0-9]+x[0-9]+$ ]]; then
   DISPLAY_SIZE="1080x1920"
@@ -419,6 +424,7 @@ echo "Pull-to-refresh committed: $refresh_token_before -> $refresh_token_after."
 echo "[6] Open Profiles and verify the page keeps running behind the sheet"
 tap_desc "Tabs," open-profiles
 wait_for_text "Profiles" profiles-open 15
+capture_new_screen "profiles-manager-updated.png"
 sleep 4
 PROFILES_STATE="$(state_json)"
 PROFILES_PINGS="$(python3 -c 'import json,sys; print(len(json.load(sys.stdin)["pings"]))' <<< "$PROFILES_STATE")"
@@ -436,7 +442,11 @@ snapshot_state profiles-open
 echo "[5/7] Open Profiles More tools and verify the same document remains alive"
 tap_desc "More tools" open-profile-tools
 wait_for_text "More tools" profile-tools-open 15
-wait_for_text "Scripts category" profile-tools-categories 15
+wait_for_text "Scripts" profile-tools-categories 15
+capture_new_screen "profile-tools-pills-updated.png"
+tap_desc "Activity profile tools" expand-profile-tools-activity
+wait_for_text "History" profile-tools-activity-expanded 12
+capture_new_screen "profile-tools-expanded-updated.png"
 sleep 3
 TOOLS_STATE="$(state_json)"
 TOOLS_PINGS="$(python3 -c 'import json,sys; print(len(json.load(sys.stdin)["pings"]))' <<< "$TOOLS_STATE")"
@@ -460,6 +470,7 @@ PROFILE_SWITCH_OUTCOME="skipped: emulator WebView does not support isolated prof
 if [[ "$PROFILE_ADD_ENABLED" == "true" ]]; then
   tap_desc "Add profile" open-profile-editor
   wait_for_text "Create profile" create-profile-editor 15
+  capture_new_screen "profile-editor-icon-pill-updated.png"
   tap_text "Name" enter-profile-name
   adb shell input text "Work"
   adb shell input keyevent 4
@@ -509,6 +520,7 @@ tap_desc "New tab" create-second-tab
 wait_for_text "Tabs, 2 open" second-tab-home 20
 tap_desc "Tabs, 2 open" reopen-tab-grid
 wait_for_text "Profiles" tab-grid-open 15
+capture_new_screen "tabs-preview-grid-updated.png"
 tap_desc "Preview of Mila Fixture Page" select-original-page
 sleep 4
 FINAL_STATE="$(state_json)"
@@ -524,6 +536,24 @@ PY
 timeout 15 adb exec-out screencap -p > "$OUT/final-page.png" 2>/dev/null || true
 snapshot_state final
 dump_ui final-page
+capture_new_screen "webview-page-updated.png"
+
+# Capture the real Page tools and Settings surfaces from this build. These are
+# additional named screenshots; the previous run's screenshots are never reused.
+tap_desc "More tools" browser-more-tools-open
+wait_for_text "PAGE TOOLS" page-tools-open 15
+capture_new_screen "page-tools-updated.png"
+tap_desc "Settings" open-settings-updated
+wait_for_text "Settings" settings-screen-updated 15
+capture_new_screen "settings-overview-updated.png"
+tap_text "Appearance" settings-appearance-expanded
+capture_new_screen "settings-appearance-updated.png"
+adb shell input swipe "$SWIPE_X" "$((DISPLAY_HEIGHT * 82 / 100))" "$SWIPE_X" "$((DISPLAY_HEIGHT * 35 / 100))" 420
+wait_for_text "Interface density" settings-density-visible 15
+tap_desc "Interface density, current value" settings-density-open
+wait_for_text "Spacious" settings-density-options 10
+capture_new_screen "settings-density-options-updated.png"
+
 echo "[8/8] Check fatal exceptions and record results"
 adb logcat -d -t 12000 > "$OUT/logcat.txt"
 if grep -A5 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -q 'com.milagro.browser'; then

@@ -1,26 +1,39 @@
 package com.milagro.browser
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,8 +47,91 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 
-/** Profile selectors keep their own chip layout, but use the shared engines. */
+/**
+ * Canonical compact pill surface for profile selectors, profile tools and editor
+ * pickers. Each screen supplies only its leading mark and action; sizing, shape,
+ * accent, selection and typography stay identical.
+ */
+@Composable
+internal fun MilaPillAction(
+    label: String,
+    accent: Color,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    accessibilityLabel: String = label,
+    modifier: Modifier = Modifier,
+    height: Dp? = null,
+    maxWidth: Dp? = MilaTokens.Layout.Profile.chipMaxWidth,
+    labelFontSize: TextUnit = MilaTokens.Type.tiny,
+    labelLineHeight: TextUnit = MilaTokens.Type.label,
+    labelMaxLines: Int = 1,
+    leadingContent: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    val density = LocalMilaUiDensity.current
+    val animationDuration = if (LocalMilaAnimationsEnabled.current) MilaTokens.Motion.transition else MilaTokens.Motion.none
+    val chipHeight = height ?: when (density) {
+        "Spacious" -> MilaTokens.Layout.Profile.chipHeightSpacious
+        "Comfortable" -> MilaTokens.Layout.Profile.chipHeightComfortable
+        else -> MilaTokens.Layout.Profile.chipHeightCompact
+    }
+    val containerTarget = accent.copy(alpha = if (selected) 0.12f else 0.045f)
+    val borderTarget = accent.copy(alpha = if (selected) 0.46f else 0.22f)
+    val containerColor by animateColorAsState(
+        targetValue = containerTarget,
+        animationSpec = tween(animationDuration, easing = FastOutSlowInEasing),
+        label = "Mila pill container"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = borderTarget,
+        animationSpec = tween(animationDuration, easing = FastOutSlowInEasing),
+        label = "Mila pill border"
+    )
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(chipHeight)
+            .then(maxWidth?.let { Modifier.widthIn(max = it) } ?: Modifier)
+            .clip(CircleShape)
+            .milaButtonAction(
+                accessibilityLabel,
+                enabled = enabled,
+                selected = selected,
+                onClick = onClick
+            ),
+        color = containerColor,
+        shape = CircleShape,
+        border = BorderStroke(
+            if (selected) MilaTokens.Space.dp0_8 else MilaTokens.Space.dp0_6,
+            borderColor
+        )
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = MilaTokens.Layout.Profile.chipHorizontalPadding),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            leadingContent()
+            Spacer(Modifier.width(MilaTokens.Layout.Profile.chipGap))
+            Text(
+                label,
+                modifier = Modifier.widthIn(max = MilaTokens.Layout.Profile.chipLabelMaxWidth),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = labelFontSize,
+                lineHeight = labelLineHeight,
+                maxLines = labelMaxLines,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f)
+            )
+        }
+    }
+}
+
 @Composable
 internal fun MilaProfileChip(
     name: String,
@@ -45,47 +141,115 @@ internal fun MilaProfileChip(
     orbEnabled: Boolean,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    maxWidth: Dp? = MilaTokens.Layout.Profile.chipMaxWidth,
+    accessibilityLabel: String = "$name profile",
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = modifier
-            .height(MilaTokens.Layout.Profile.chipHeight)
-            .widthIn(max = MilaTokens.Layout.Profile.chipMaxWidth)
-            .clip(CircleShape)
-            .milaButtonAction(
-                "$name profile",
-                enabled = enabled,
-                selected = selected,
-                onClick = onClick
-            ),
-        color = accent.copy(alpha = if (selected) 0.12f else 0.045f),
-        shape = CircleShape,
-        border = BorderStroke(
-            if (selected) MilaTokens.Space.dp0_8 else MilaTokens.Space.dp0_6,
-            accent.copy(alpha = if (selected) 0.46f else 0.22f)
-        )
-    ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = MilaTokens.Layout.Profile.chipHorizontalPadding),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    val density = LocalMilaUiDensity.current
+    val orbSize = when (density) {
+        "Spacious" -> MilaTokens.Layout.Profile.chipOrbSizeSpacious
+        "Comfortable" -> MilaTokens.Layout.Profile.chipOrbSizeComfortable
+        else -> MilaTokens.Layout.Profile.chipOrbSize
+    }
+    MilaPillAction(
+        label = name,
+        accent = accent,
+        selected = selected,
+        enabled = enabled,
+        accessibilityLabel = accessibilityLabel,
+        modifier = modifier,
+        maxWidth = maxWidth,
+        leadingContent = {
             ProfileIconMark(
                 icon,
                 tint = accent,
                 orbEnabled = orbEnabled,
-                size = MilaTokens.Layout.Profile.chipOrbSize,
-                iconSize = MilaTokens.Layout.Profile.chipGlyphSize
+                size = orbSize,
+                iconSize = if (density == "Spacious") MilaTokens.Space.dp12 else MilaTokens.Layout.Profile.chipGlyphSize
             )
-            Spacer(Modifier.width(MilaTokens.Layout.Profile.chipGap))
-            Text(
-                name,
-                modifier = Modifier.widthIn(max = MilaTokens.Layout.Profile.chipLabelMaxWidth),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = MilaTokens.Type.tiny,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+        },
+        onClick = onClick
+    )
+}
+
+/**
+ * Shared Settings action row. Appearance, density, color, icon scale and
+ * typography resolve from the same Mila design-system locals as all other
+ * browser controls.
+ */
+@Composable
+internal fun MilaSettingAction(
+    title: String,
+    subtitle: String?,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val density = LocalMilaUiDensity.current
+    val accent = LocalMilaProfileAccent.current
+    val minHeight = when (density) {
+        "Spacious" -> MilaTokens.Layout.Settings.controlSpaciousMinHeight
+        "Comfortable" -> MilaTokens.Layout.Settings.controlComfortableMinHeight
+        else -> MilaTokens.Layout.Settings.controlMinHeight
+    }
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight)
+            .clip(CircleShape)
+            .milaButtonAction(title, onClick = onClick),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+        border = BorderStroke(
+            MilaTokens.Space.dp0_7,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = MilaTokens.Space.dp10,
+                vertical = MilaTokens.Space.dp5
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)
+        ) {
+            MilaIconOrb(
+                icon,
+                tint = accent,
+                size = MilaTokens.Space.dp29,
+                iconSize = MilaTokens.Space.dp16
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp1)
+            ) {
+                Text(
+                    title,
+                    fontSize = when (density) {
+                        "Spacious" -> MilaTokens.Type.bodySmall
+                        "Comfortable" -> MilaTokens.Type.label
+                        else -> MilaTokens.Type.caption
+                    },
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                subtitle?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        it,
+                        fontSize = MilaTokens.Type.microPlus,
+                        lineHeight = MilaTokens.Type.caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            MaterialIcon(
+                Icons.Default.ArrowForward,
+                contentDescription = null,
+                tint = accent
             )
         }
     }
@@ -119,7 +283,30 @@ internal fun MilaSwitchControl(
     )
 }
 
-/** Per-profile ORB/HALO selector; both previews use the same icon renderer. */
+/** One semantic checkbox renderer for all selectable settings options. */
+@Composable
+internal fun MilaCheckboxControl(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    Checkbox(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        modifier = modifier,
+        colors = CheckboxDefaults.colors(
+            checkedColor = MaterialTheme.colorScheme.primary,
+            uncheckedColor = MaterialTheme.colorScheme.outline,
+            checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+            disabledCheckedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            disabledUncheckedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
+        )
+    )
+}
+
+/** Small profile-editor pill for choosing ORB versus HALO icon rendering. */
 @Composable
 internal fun MilaProfileOrbPreference(
     icon: ImageVector,
@@ -128,49 +315,28 @@ internal fun MilaProfileOrbPreference(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier
-            .height(MilaTokens.Layout.Profile.orbPreferenceHeight)
-            .clip(CircleShape)
-            .semantics(mergeDescendants = true) {
-                contentDescription = "Profile icon orb"
-                role = Role.Switch
-                stateDescription = if (checked) "On" else "Off"
-            }
-            .toggleable(
-                value = checked,
-                role = Role.Switch,
-                interactionSource = null,
-                indication = null,
-                onValueChange = onCheckedChange
-            ),
-        shape = CircleShape,
-        color = tint.copy(alpha = 0.12f),
-        border = BorderStroke(
-            MilaTokens.Space.dp0_8,
-            tint.copy(alpha = if (checked) 0.62f else 0.34f)
-        )
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = MilaTokens.Layout.Profile.orbPreferenceHorizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.orbPreferenceGap)
-        ) {
-            MilaIconOrb(
+    MilaPillAction(
+        label = "Icon",
+        accent = tint,
+        selected = checked,
+        accessibilityLabel = "Profile icon style: ${if (checked) "Orb" else "Halo"}",
+        modifier = modifier,
+        leadingContent = {
+            val density = LocalMilaUiDensity.current
+            ProfileIconMark(
                 icon = icon,
                 tint = tint,
-                size = MilaTokens.Layout.Profile.orbPreferenceOrbSize,
-                iconSize = MilaTokens.Layout.Profile.orbPreferenceGlyphSize,
-                style = if (checked) MilaOrbStyle.ORB else MilaOrbStyle.HALO
+                orbEnabled = checked,
+                size = when (density) {
+                    "Spacious" -> MilaTokens.Layout.Profile.chipOrbSizeSpacious
+                    "Comfortable" -> MilaTokens.Layout.Profile.chipOrbSizeComfortable
+                    else -> MilaTokens.Layout.Profile.chipOrbSize
+                },
+                iconSize = if (density == "Spacious") MilaTokens.Space.dp12 else MilaTokens.Layout.Profile.chipGlyphSize
             )
-            Text("Orbs", fontSize = MilaTokens.Type.tiny, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (checked) "On" else "Off",
-                fontSize = MilaTokens.Type.microPlus,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
+        },
+        onClick = { onCheckedChange(!checked) }
+    )
 }
 
 /** Dialogs retain their own content layout while sharing the frame engine. */

@@ -89,6 +89,7 @@ private const val MAX_SAVED_WEBVIEW_TABS = 12
 private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
 private const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
 private const val TAB_PERSIST_DEBOUNCE_MILLIS = 160L
+private const val TAB_PREVIEW_REFRESH_INTERVAL_MILLIS = 6_000L
 private const val CHROME_PULL_TO_REFRESH_SCROLL_COOL_OFF_MILLIS = 600L
 private data class PendingBrowserUndo(
     val message: String,
@@ -2701,7 +2702,12 @@ class BrowserController(
      * Stop navigation for the active tab only. Other tabs and their WebViews keep
      * running unchanged.
      */
-    fun stopCurrentPageLoading() {
+    fun stopCurrentPageLoading() = stopCurrentPageLoadingInternal(keepToolsOpen = false)
+
+    fun stopCurrentPageLoadingFromProfileTools() =
+        stopCurrentPageLoadingInternal(keepToolsOpen = true)
+
+    private fun stopCurrentPageLoadingInternal(keepToolsOpen: Boolean) {
         val tab = activeTab ?: return
         if (!tab.loading) {
             toastText = "No page is currently loading"
@@ -2719,87 +2725,80 @@ class BrowserController(
         try {
             webViews[tab.id]?.stopLoading()
             updateTab(tab.id) { it.copy(loading = false, progress = 0) }
-            sheet = MilaSheet.NONE
+            if (!keepToolsOpen) sheet = MilaSheet.NONE
             toastText = "Page loading stopped"
         } catch (_: Throwable) {
             updateTab(tab.id) { it.copy(loading = false, progress = 0) }
-            sheet = MilaSheet.NONE
+            if (!keepToolsOpen) sheet = MilaSheet.NONE
             toastText = "Page loading could not be stopped"
         }
     }
 
+    /** Pause currently playing page media without pausing every profile's WebView timers. */
+    fun pauseCurrentPageMedia() {
+        val tab = activeTab ?: run {
+            toastText = "No active page to pause"
+            return
+        }
+        val view = webViews[tab.id] ?: run {
+            toastText = "The active page is not ready"
+            return
+        }
+        val pauseMediaScript = """
+            (function() {
+                let paused = 0;
+                document.querySelectorAll('video, audio').forEach(function(media) {
+                    try {
+                        if (!media.paused) {
+                            media.pause();
+                            paused += 1;
+                        }
+                    } catch (_) {}
+                });
+                return paused;
+            })();
+        """.trimIndent()
+        try {
+            view.evaluateJavascript(pauseMediaScript) { encodedCount ->
+                if (activeTabId != tab.id || webViews[tab.id] !== view) return@evaluateJavascript
+                val pausedCount = encodedCount?.trim()?.trim('"')?.toIntOrNull() ?: 0
+                toastText = if (pausedCount > 0) {
+                    if (pausedCount == 1) "Page media paused" else "$pausedCount media items paused"
+                } else {
+                    "No playing audio or video on this page"
+                }
+            }
+        } catch (_: Throwable) {
+            toastText = "Page media could not be paused"
+        }
+    }
+
     /**
-     * Clear the WebView resource cache even when the current tab is a New Tab
-     * page and has no live WebView. Named WebView profiles own separate cache
-     * stores, so clear one live (or temporary) WebView for every available
-     * profile. On older providers and in Private Mode, clear the process-local
-     * default store once. This does not clear cookies, history or site storage.
+     * Clear WebView's application-wide HTTP resource cache.
+     * Android documents WebView.clearCache(true) as shared across every WebView
+     * in this app, including named profiles. Cookies and site storage are untouched.
      */
     fun clearWebViewResourceCache() {
         if (webViewCacheClearInProgress || activity.isFinishing || activity.isDestroyed) return
-        val supportsIsolatedProfiles =
-            !privateMode && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-        val cacheOwners = webProfileCacheOwnersToClear(
-            profiles = profiles.toList(),
-            multiProfileAvailable = supportsIsolatedProfiles
-        )
-        val liveViewsByProfile = if (supportsIsolatedProfiles) {
-            tabs.mapNotNull { tab ->
-                webViews[tab.id]?.let { view -> tab.profileId to view }
-            }.toMap()
-        } else {
-            emptyMap()
-        }
-
-        // Cache clearing is still a WebView/UI-thread operation. Spread it over
-        // frames so a tap never loops through every profile and constructs all
-        // missing WebViews in a single blocked frame.
         webViewCacheClearInProgress = true
-        var hadFailure = false
-        val handler = Handler(Looper.getMainLooper())
-        toastText = "Clearing WebView cache…"
-
-        fun clearOwnerAt(index: Int) {
-            if (index >= cacheOwners.size) {
-                webViewCacheClearInProgress = false
+        toastText = "Clearing shared WebView cache…"
+        Handler(Looper.getMainLooper()).post {
+            var temporaryView: WebView? = null
+            try {
+                // clearCache is application-wide; one live renderer is sufficient.
+                val view = webViews[activeTabId]
+                    ?: webViews.values.firstOrNull()
+                    ?: WebView(activity).also { temporaryView = it }
+                view.clearCache(true)
                 performImportantHapticFeedback()
-                toastText = if (hadFailure) {
-                    "Some WebView caches couldn't be cleared"
-                } else {
-                    "WebView HTTP cache cleared (shared across profiles)"
-                }
-                return
-            }
-            handler.post {
-                if (activity.isFinishing || activity.isDestroyed) {
-                    webViewCacheClearInProgress = false
-                    return@post
-                }
-                val profile = cacheOwners[index]
-                var temporaryView: WebView? = null
-                try {
-                    val liveView = if (supportsIsolatedProfiles) {
-                        profile?.let { liveViewsByProfile[it.id] }
-                    } else {
-                        webViews.values.firstOrNull()
-                    }
-                    val view = liveView ?: WebView(activity).also { temporaryView = it }
-                    // Profile selection must be the first WebView operation on a
-                    // newly-created instance, matching obtainWebView().
-                    if (temporaryView != null && supportsIsolatedProfiles && profile != null) {
-                        WebViewCompat.setProfile(view, profile.webProfileName)
-                    }
-                    view.clearCache(true)
-                } catch (_: Throwable) {
-                    hadFailure = true
-                } finally {
-                    runCatching { temporaryView?.destroy() }
-                }
-                handler.postDelayed({ clearOwnerAt(index + 1) }, 16L)
+                toastText = "WebView cache cleared for all profiles"
+            } catch (_: Throwable) {
+                toastText = "WebView cache could not be cleared"
+            } finally {
+                runCatching { temporaryView?.destroy() }
+                webViewCacheClearInProgress = false
             }
         }
-
-        clearOwnerAt(0)
     }
 
     fun canActiveWebViewScrollUp(): Boolean {
@@ -3672,27 +3671,21 @@ class BrowserController(
                     view.evaluateJavascript(MILA_PULL_REFRESH_PROBE_SCRIPT, null)
                 }
 
-                // A thumbnail belongs to one document. Invalidate it as soon as
-                // navigation begins so an old PixelCopy callback cannot paint the
-                // previous page back onto this tab after a newer load.
+                // Invalidate pending captures but keep the last completed thumbnail
+                // until a replacement from the new document has been committed.
+                // This avoids blank tab cards during a navigation in progress.
                 previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
                 previewCaptureRunnables.remove(tabId)?.let(webViewUpdateHandler::removeCallbacks)
                 previewCaptureJobs.remove(tabId)?.cancel()
                 setTabPageProgress(tabId, 5)
-                var previousPreview: File? = null
                 updateTab(tabId) {
-                    previousPreview = it.thumbnailPath?.let(::File)
                     it.copy(
                         url = current,
                         title = fallbackPageTitle(current),
                         loading = true,
                         progress = 5,
-                        errorMessage = null,
-                        thumbnailPath = null
+                        errorMessage = null
                     )
-                }
-                previousPreview?.let { file ->
-                    ioScope.launch { file.delete() }
                 }
             }
 
@@ -4057,10 +4050,13 @@ class BrowserController(
                     longPressProbeRunnable = null
                 }
             }
-            // WebView keeps all page input; SwipeRefreshLayout exclusively handles pull-to-refresh.
+            // WebView keeps all page input except a top-edge drag accepted by MilaPullRefreshLayout.
             false
         }
         view.setOnLongClickListener {
+            // Editable text inputs and contenteditable elements always retain
+            // WebView's native selection handles, even inside linked content.
+            if (cachedLongPressEditable) return@setOnLongClickListener false
             val hit = view.hitTestResult
             val hitType = hit?.type ?: WebView.HitTestResult.UNKNOWN_TYPE
             // An OnLongClickListener that always returns true suppresses WebView's
@@ -4315,7 +4311,18 @@ class BrowserController(
             ) return@Runnable
 
             val latestTab = tabs.firstOrNull { it.id == tabId } ?: return@Runnable
-            capturePreview(view, latestTab)
+            capturePreview(view, latestTab) {
+                // Scroll and load callbacks can supersede this timer while PixelCopy
+                // is running. Only start the periodic timer when no newer capture
+                // request is already queued for this tab.
+                if (previewCaptureRunnables[tabId] == null) {
+                    scheduleTabPreviewCapture(
+                        tabId,
+                        view,
+                        delayMillis = TAB_PREVIEW_REFRESH_INTERVAL_MILLIS
+                    )
+                }
+            }
         }
         previewCaptureRunnables[tabId] = captureRunnable
         webViewUpdateHandler.postDelayed(captureRunnable, delayMillis.coerceAtLeast(0L))
@@ -6865,8 +6872,7 @@ class BrowserController(
         showHomeRecentPages = prefs.getBoolean("showHomeRecentPages", true)
         newTabDensity = prefs.getString("newTabDensity", "Compact")
             ?.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
-        interfaceDensity = prefs.getString("interfaceDensity", "Compact")
-            ?.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
+        interfaceDensity = normalizeInterfaceDensity(prefs.getString("interfaceDensity", "Compact"))
         actionLabelMode = normalizeActionLabelMode(prefs.getString("actionLabelMode", DEFAULT_ACTION_LABEL_MODE))
         iconSizeMode = prefs.getString("iconSizeMode", "Small")
             ?.takeIf { it in setOf("Small", "Standard", "Large") } ?: "Small"
@@ -7195,7 +7201,13 @@ class BrowserController(
     fun setPreviews(value: Boolean) {
         showTabPreviews = value
         persistSetting("showTabPreviews", value)
-        if (!value) cancelPendingPreviewCaptures()
+        if (!value) {
+            cancelPendingPreviewCaptures()
+        } else if (screen == MilaScreen.BROWSER && sheet == MilaSheet.NONE) {
+            webViews[activeTabId]?.let { activeView ->
+                scheduleTabPreviewCapture(activeTabId, activeView, delayMillis = 0L)
+            }
+        }
     }
     fun updateHomeQuickLinks(value: Boolean) {
         showHomeQuickLinks = value
@@ -7215,7 +7227,7 @@ class BrowserController(
         persistSetting("newTabDensity", normalized)
     }
     fun updateInterfaceDensity(value: String) {
-        val normalized = value.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
+        val normalized = normalizeInterfaceDensity(value)
         interfaceDensity = normalized
         persistSetting("interfaceDensity", normalized)
     }
@@ -7423,10 +7435,32 @@ class BrowserController(
     }
 
     fun openProfiles() {
-        // Preview capture happens while pages are visible. Never wait for PixelCopy
-        // or JPEG I/O in a toolbar/profile click listener.
+        // Thumbnails are refreshed during normal browsing. If the active page's
+        // stored image is missing or stale, capture it while the WebView is still
+        // unobscured and open the profile/tab manager only after that copy completes.
         screen = MilaScreen.BROWSER
-        sheet = MilaSheet.PROFILES
+        val tab = activeTab
+        val previewFile = tab?.thumbnailPath?.let(::File)
+        val previewAge = previewFile?.takeIf { it.isFile }?.let {
+            (System.currentTimeMillis() - it.lastModified()).coerceAtLeast(0L)
+        }
+        val previewIsFresh = previewAge != null &&
+            previewAge <= TAB_PREVIEW_REFRESH_INTERVAL_MILLIS
+        val shouldRefreshBeforeOpening = shouldRefreshTabPreviewBeforeOpening(
+            privateMode = privateMode,
+            previewsEnabled = showTabPreviews,
+            hasPage = tab != null && tab.url != "about:blank",
+            previewIsFresh = previewIsFresh == true
+        )
+        if (!shouldRefreshBeforeOpening) {
+            sheet = MilaSheet.PROFILES
+            return
+        }
+        refreshActiveTabPreview {
+            if (screen == MilaScreen.BROWSER && sheet == MilaSheet.NONE) {
+                sheet = MilaSheet.PROFILES
+            }
+        }
     }
 
     fun updateWebsiteJavaScriptEnabled(value: Boolean) {

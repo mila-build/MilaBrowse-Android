@@ -134,9 +134,14 @@ internal object MilaTokens {
         val orbPreferenceOrbSize = MilaTokens.Space.dp19
         val orbPreferenceGlyphSize = MilaTokens.Space.dp11
         val chipHeight = MilaTokens.Space.dp28
+        val chipHeightCompact = MilaTokens.Space.dp28
+        val chipHeightComfortable = MilaTokens.Space.dp32
+        val chipHeightSpacious = MilaTokens.Space.dp36
         val chipMaxWidth = MilaTokens.Space.dp120
         val chipHorizontalPadding = MilaTokens.Space.dp5
         val chipOrbSize = MilaTokens.Space.dp17
+        val chipOrbSizeComfortable = MilaTokens.Space.dp19
+        val chipOrbSizeSpacious = MilaTokens.Space.dp21
         val chipGlyphSize = MilaTokens.Space.dp10
         val chipGap = MilaTokens.Space.dp3
         val chipLabelMaxWidth = MilaTokens.Space.dp92
@@ -146,6 +151,7 @@ internal object MilaTokens {
         val sectionGap = MilaTokens.Space.dp8
         val controlMinHeight = MilaTokens.Space.dp48
         val controlComfortableMinHeight = MilaTokens.Space.dp52
+        val controlSpaciousMinHeight = MilaTokens.Space.dp60
         val controlCornerRadius = MilaTokens.Space.dp15
         val controlStartInset = MilaTokens.Space.dp9
         val controlEndInset = MilaTokens.Space.dp6
@@ -157,12 +163,16 @@ internal object MilaTokens {
         val controlTextGap = MilaTokens.Space.dp1
         val helpActionSize = MilaTokens.Space.dp34
         val choiceMinHeight = MilaTokens.Space.dp50
+        val choiceComfortableMinHeight = MilaTokens.Space.dp54
+        val choiceSpaciousMinHeight = MilaTokens.Space.dp62
         val choiceCornerRadius = MilaTokens.Space.dp14
         val choiceStartInset = MilaTokens.Space.dp10
         val choiceEndInset = MilaTokens.Space.dp5
         val choiceVerticalInset = MilaTokens.Space.dp4
         val choiceGap = MilaTokens.Space.dp5
         val choiceActionMinHeight = MilaTokens.Space.dp42
+        val choiceActionComfortableMinHeight = MilaTokens.Space.dp46
+        val choiceActionSpaciousMinHeight = MilaTokens.Space.dp52
         val choiceActionCornerRadius = MilaTokens.Space.dp10
         val choiceActionHorizontalPadding = MilaTokens.Space.dp5
         val choiceContentGap = MilaTokens.Space.dp8
@@ -463,6 +473,8 @@ internal fun resolveMilaSurfaceColor(
 internal val LocalMilaIconScale = compositionLocalOf { 0.88f }
 internal val LocalMilaCornerScale = compositionLocalOf { 1f }
 internal val LocalMilaProfileAccent = compositionLocalOf { MilaTokens.Colors.defaultAccent }
+internal val LocalMilaUiDensity = compositionLocalOf { "Comfortable" }
+internal val LocalMilaAnimationsEnabled = compositionLocalOf { false }
 
 internal fun Modifier.milaButtonAction(
     label: String,

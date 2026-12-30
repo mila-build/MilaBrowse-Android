@@ -52,6 +52,12 @@ internal fun shouldDismissAddressEditorOnGesture(maximumMovePx: Float, touchSlop
     maximumMovePx.isFinite() && touchSlopPx.isFinite() &&
         maximumMovePx >= 0f && touchSlopPx >= 0f && maximumMovePx <= touchSlopPx
 
+/** A floating page-item menu opens on the side with more usable page space. */
+internal fun shouldOpenMilaContextMenuAbove(
+    availableAbovePx: Int,
+    availableBelowPx: Int
+): Boolean = availableAbovePx > availableBelowPx
+
 internal fun shouldUseCustomWebContextMenuForTarget(
     hitTestType: Int,
     hasLink: Boolean,
@@ -62,6 +68,16 @@ internal fun shouldUseCustomWebContextMenuForTarget(
     shouldUseCustomWebContextMenu(hitTestType) ||
         (hitTestType == 0 && (hasLink || hasImage || hasVideo))
     )
+
+internal fun normalizeInterfaceDensity(value: String?): String =
+    value?.takeIf { it in setOf("Compact", "Comfortable", "Spacious") } ?: "Compact"
+
+internal fun shouldRefreshTabPreviewBeforeOpening(
+    privateMode: Boolean,
+    previewsEnabled: Boolean,
+    hasPage: Boolean,
+    previewIsFresh: Boolean
+): Boolean = !privateMode && previewsEnabled && hasPage && !previewIsFresh
 
 internal fun normalizeActionLabelMode(value: String?): String =
     value?.takeIf { it in setOf("Icons only", "Small labels") } ?: DEFAULT_ACTION_LABEL_MODE

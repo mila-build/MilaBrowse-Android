@@ -68,7 +68,7 @@ internal class MilaPullRefreshLayout(
 
     /**
      * Any active navigation locks out a competing edge gesture, but only a
-     * user-initiated pull may drive the visible Mila M-to-arrow indicator.
+     * user-initiated pull may drive the visible Material 3 Expressive morph indicator.
      */
     fun syncRefreshing(value: Boolean, pullIndicatorOwned: Boolean = value) {
         if (refreshing == value) return
