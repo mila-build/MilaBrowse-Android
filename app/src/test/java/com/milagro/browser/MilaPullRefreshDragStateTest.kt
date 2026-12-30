@@ -43,6 +43,13 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
+    fun ordinaryToolbarReloadDoesNotActivateThePullIndicator() {
+        assertEquals(0f, milaPullRefreshIndicatorSyncFraction(true, false), 0f)
+        assertEquals(1f, milaPullRefreshIndicatorSyncFraction(true, true), 0f)
+        assertEquals(0f, milaPullRefreshIndicatorSyncFraction(false, true), 0f)
+    }
+
+    @Test
     fun milaMToArrowIndicatorRevealsArrowheadOnlyNearTheEndOfThePull() {
         assertEquals(0f, milaPullRefreshArrowHeadProgress(0.50f), 0f)
         assertEquals(0f, milaPullRefreshArrowHeadProgress(0.72f), 0f)
