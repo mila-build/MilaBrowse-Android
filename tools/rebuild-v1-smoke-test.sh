@@ -3041,20 +3041,20 @@ for attempt in $(seq 1 3); do
   fi
 done
 if [[ "$tools_sheet_returned" != true ]]; then
-  echo "Tools sheet drag did not dismiss on this API; trying its accessible scrim-close action."
+  echo "Tools sheet drag did not dismiss on this API; using its Back to profiles action."
   last_tools_hierarchy="$OUT/tools-swipe-attempt-3.xml"
-  if grep -Fq 'content-desc="Close sheet"' "$last_tools_hierarchy"; then
-    tap_node "$last_tools_hierarchy" desc "Close sheet"
+  if grep -Fq 'content-desc="Back to profiles"' "$last_tools_hierarchy"; then
+    tap_node "$last_tools_hierarchy" desc "Back to profiles"
     sleep 1
-    dump_ui "/data/local/tmp/mila-tools-scrim-dismissed.xml" "$OUT/tools-swipe-dismissed.xml"
+    dump_ui "/data/local/tmp/mila-tools-back-action.xml" "$OUT/tools-swipe-dismissed.xml"
     if grep -Fq 'text="Profiles"' "$OUT/tools-swipe-dismissed.xml"; then
       tools_sheet_returned=true
-      echo "Tools sheet returned to Profiles through the accessible scrim-close action."
+      echo "Tools sheet returned to Profiles through its Back to profiles action."
     fi
   fi
 fi
 if [[ "$tools_sheet_returned" != true ]]; then
-  echo "Tools sheet could not be dismissed back to Profiles by drag or accessible close action."
+  echo "Tools sheet could not be dismissed back to Profiles by drag or its Back to profiles action."
   cat "$OUT/tools-swipe-attempt-3.xml"
   exit 1
 fi
@@ -3071,7 +3071,7 @@ for attempt in $(seq 1 12); do
   fi
 done
 if [[ "$tools_reopened" != true ]]; then
-  echo "Tools grid did not reopen after swipe-dismiss returned to Profiles."
+  echo "Tools grid did not reopen after the sheet returned to Profiles."
   exit 1
 fi
 
@@ -3340,10 +3340,11 @@ for forbidden in "Back" "Forward" "Home" "New tab" "Settings" "Customizations" "
   fi
 done
 # The profile-specific More Tools panel was opened over the compact Profiles/Tabs
-# bottom sheet. Dismissing that nested panel returns to the same sheet; Android
-# Back must then leave the sheet and restore the browser toolbar.
+# bottom sheet. Its in-app back arrow returns to the same sheet because the scrim
+# never dismisses a sheet; Android Back must then leave the sheet and restore the
+# browser toolbar.
 dump_ui "/data/local/tmp/mila-after-profile-tools.xml" "$OUT/after-profile-tools.xml"
-tap_node "$OUT/after-profile-tools.xml" desc "Close sheet"
+tap_node "$OUT/after-profile-tools.xml" desc "Back to profiles"
 wait_for_ui_text "Profiles" "browser-after-profile-tools-tabs"
 dump_ui "/data/local/tmp/mila-after-profile-tools-tabs.xml" "$OUT/after-profile-tools-tabs.xml"
 press_system_back

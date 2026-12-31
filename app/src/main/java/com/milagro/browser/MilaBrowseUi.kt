@@ -191,6 +191,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -199,6 +200,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -780,7 +782,18 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     } else {
         MilaFastSheetMotionScheme
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Mila's modal sheets are never dismissed by tapping the scrim, swiping
+    // them down or their accessibility dismiss action: only the in-app back
+    // arrows, explicit sheet actions and Android system Back leave a sheet.
+    // Material still animates the sheet away when the controller changes the
+    // sheet, so veto SheetValue.Hidden unless this host requested the hide.
+    var sheetHideRequests by remember { mutableIntStateOf(0) }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { value ->
+            value != SheetValue.Hidden || sheetHideRequests > 0
+        }
+    )
     val modalSheetRequested = controller.sheet != MilaSheet.NONE &&
         controller.sheet != MilaSheet.PAGE_CONTEXT_MENU
     var keepModalSheetMounted by remember { mutableStateOf(modalSheetRequested) }
@@ -790,7 +803,12 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         } else if (keepModalSheetMounted) {
             // Keep the modal composed until its exit transition completes.
             // Directly removing ModalBottomSheet on sheet = NONE skips this motion.
-            sheetState.hide()
+            sheetHideRequests += 1
+            try {
+                sheetState.hide()
+            } finally {
+                sheetHideRequests -= 1
+            }
             keepModalSheetMounted = false
         }
     }
@@ -811,8 +829,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         controller.navigateToScreen(destination)
         sheetScope.launch {
             try {
+                sheetHideRequests += 1
                 if (sheetState.isVisible) sheetState.hide()
             } finally {
+                sheetHideRequests -= 1
                 suppressToolsSheetReturn = false
             }
         }
@@ -1151,10 +1171,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
             ModalBottomSheet(
                 onDismissRequest = {
-                    // Sheets are dismissed only via their in-app back arrow or
-                    // explicit button, never by tapping the scrim/background.
+                    // Scrim taps, drags and accessibility dismissal are vetoed
+                    // through confirmValueChange; Android system Back uses the
+                    // controller from SharedSheetContent instead.
                 },
                 sheetState = sheetState,
+                sheetGesturesEnabled = false,
+                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
                 contentWindowInsets = { WindowInsets.navigationBars },
                 containerColor = overlayScheme.surface,
                 contentColor = overlayScheme.onSurface,
@@ -7660,10 +7683,12 @@ private fun SharedSheetContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    // System Back on the site-permission sheet denies the pending request.
-    // Scrim taps are ignored (onDismissRequest is empty) so only Back denies.
-    BackHandler(enabled = controller.sheet == MilaSheet.SITE_PERMISSION) {
-        controller.denySitePermission()
+    // Android system Back follows the same sheet rules as the in-app back
+    // arrows: it denies a pending site-permission request and otherwise leaves
+    // or returns from the sheet through toolsExitDestination. Material's own
+    // sheet back handler is disabled so Back always reaches the controller.
+    BackHandler(enabled = controller.sheet != MilaSheet.NONE) {
+        controller.handleBack()
     }
     val animationsEnabled = LocalMilaAnimationsEnabled.current
     AnimatedContent(
