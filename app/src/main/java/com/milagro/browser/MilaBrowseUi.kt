@@ -8033,7 +8033,7 @@ private fun CloseTabSheet(controller: BrowserController) {
 @Composable
 private fun FindSheet(controller: BrowserController) {
     var query by rememberSaveable { mutableStateOf(controller.findText) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = MilaTokens.Space.dp20).padding(bottom = MilaTokens.Space.dp26), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp12)) {
+    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = MilaTokens.Space.dp20).padding(bottom = MilaTokens.Space.dp26), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp12)) {
         Text("Find in page", fontWeight = FontWeight.SemiBold, fontSize = MilaTokens.Type.displaySmall)
         OutlinedTextField(
             colors = milaSearchFieldColors(),
