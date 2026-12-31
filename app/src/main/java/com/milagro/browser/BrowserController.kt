@@ -3295,11 +3295,10 @@ class BrowserController(
             view.isFocusableInTouchMode = false
             view.isClickable = false
             view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            // Keep inactive tabs running in the background (not paused) so they
-            // can finish loading and stay live. Resume any paused renderer and
-            // do not pause it again; WebView applies its own background throttling.
-            pausedWebViewIds.remove(tabId)
-            runCatching { view.onResume() }
+            // Pausing inactive renderers is essential: an attached-but-invisible
+            // WebView still runs its renderer and competes for CPU/GPU, which is
+            // what made pages and the app appear frozen. Resume only on selection.
+            pauseWebViewRenderer(tabId, view)
         }
 
         if (hostChanged) {
@@ -3392,35 +3391,24 @@ class BrowserController(
         // detach or reload an already-live document to manufacture motion.
 
         existing.invalidate()
-        existing.postInvalidateOnAnimation()
-        existing.postVisualStateCallback(
-            android.os.SystemClock.uptimeMillis(),
-            object : WebView.VisualStateCallback() {
-                override fun onComplete(requestId: Long) {
-                    if (
-                        webViews[tab.id] !== existing ||
-                        activeTabId != tab.id ||
-                        screen != MilaScreen.BROWSER
-                    ) return
-                    existing.sendAccessibilityEvent(
-                        android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-                    )
-                    if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                        Log.d(
-                            "MilaBrowseWebView",
-                            "TAB_REACTIVATED_VISUAL_STATE_READY tab=${tab.id} url=${existing.url} attached=${existing.isAttachedToWindow} shown=${existing.isShown} size=${existing.width}x${existing.height}"
-                        )
-                    }
-                    if (
-                        showTabPreviews && !privateMode && sheet == MilaSheet.NONE &&
-                        activityResumed && existing.isAttachedToWindow &&
-                        existing.isVisible
-                    ) {
-                        scheduleTabPreviewCapture(tab.id, existing, delayMillis = 48L)
-                    }
-                }
+        // VisualStateCallback waits for the renderer to flush a frame; calling it
+        // on every tab switch is a known freeze source. Accessibility and preview
+        // capture are deferred to a plain post instead.
+        existing.post {
+            if (webViews[tab.id] !== existing || activeTabId != tab.id ||
+                screen != MilaScreen.BROWSER
+            ) return@post
+            runCatching {
+                existing.sendAccessibilityEvent(
+                    android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                )
             }
-        )
+            if (showTabPreviews && !privateMode && sheet == MilaSheet.NONE &&
+                activityResumed && existing.isAttachedToWindow && existing.isVisible
+            ) {
+                scheduleTabPreviewCapture(tab.id, existing, delayMillis = 250L)
+            }
+        }
     }
 
     private fun scheduleRestoredWebViewAccessibilityRefresh(
@@ -3825,36 +3813,19 @@ class BrowserController(
                 if (!privateMode) recordHistory(current, title, tab.profileId)
                 applyScripts(view, current, tab.profileId)
 
-                // Confirm that Chromium has committed this document to the native
-                // WebView surface. The callback is non-blocking; it also provides the
-                // render signal used by accessibility and the emulator acceptance suite.
-                val visualStateRequestId = android.os.SystemClock.uptimeMillis()
-                view.postVisualStateCallback(
-                    visualStateRequestId,
-                    object : WebView.VisualStateCallback() {
-                        override fun onComplete(requestId: Long) {
-                            if (webViews[tabId] !== view) return
-                            view.invalidate()
-                            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                                val provider = WebView.getCurrentWebViewPackage()
-                                Log.d(
-                                    "MilaBrowseWebView",
-                                    "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
-                                )
-                            }
-                            if (
-                                activeTabId == tabId &&
-                                screen == MilaScreen.BROWSER &&
-                                sheet == MilaSheet.NONE &&
-                                showTabPreviews &&
-                                !privateMode &&
-                                activityResumed
-                            ) {
-                                scheduleTabPreviewCapture(tabId, view, delayMillis = 70L)
-                            }
-                        }
+                // Avoid postVisualStateCallback here: it blocks on the renderer
+                // flushing a frame and is a known freeze source on heavy pages.
+                // Preview capture and invalidation are deferred to the UI thread.
+                view.post {
+                    if (webViews[tabId] !== view) return@post
+                    view.invalidate()
+                    if (activeTabId == tabId && screen == MilaScreen.BROWSER &&
+                        sheet == MilaSheet.NONE && showTabPreviews && !privateMode &&
+                        activityResumed
+                    ) {
+                        scheduleTabPreviewCapture(tabId, view, delayMillis = 500L)
                     }
-                )
+                }
                 if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     val provider = WebView.getCurrentWebViewPackage()
                     Log.d(
