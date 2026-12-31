@@ -1151,26 +1151,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
             ModalBottomSheet(
                 onDismissRequest = {
-                    // Tools sheets (and the profile editor) are dismissed only via
-                    // their in-app back arrow, not by tapping the scrim.
-                    if (controller.sheet == MilaSheet.PROFILE_TOOLS ||
-                        controller.sheet == MilaSheet.TABS_TOOLS ||
-                        controller.sheet == MilaSheet.BROWSER_MENU ||
-                        controller.sheet == MilaSheet.PROFILE_EDITOR
-                    ) return@ModalBottomSheet
-                    if (suppressToolsSheetReturn) {
-                        controller.sheet = MilaSheet.NONE
-                    } else when (controller.sheet) {
-                        MilaSheet.SITE_PERMISSION -> controller.denySitePermission()
-                        MilaSheet.PAGE_CONTEXT_MENU -> controller.dismissPageContextMenu()
-                        MilaSheet.CLOSE_TAB -> controller.cancelCloseTab()
-                        MilaSheet.PROFILE_EDITOR -> controller.cancelProfileEditor()
-                        // Only the Tools panel opened from Profiles returns there.
-                        // The toolbar's independent three-dot menu closes to Browser.
-                        MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU ->
-                            controller.sheet = toolsExitDestination(controller.sheet)
-                        else -> controller.sheet = MilaSheet.NONE
-                    }
+                    // Sheets are dismissed only via their in-app back arrow or
+                    // explicit button, never by tapping the scrim/background.
                 },
                 sheetState = sheetState,
                 contentWindowInsets = { WindowInsets.navigationBars },
