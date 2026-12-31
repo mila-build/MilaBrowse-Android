@@ -144,8 +144,8 @@ private data class AdBlockCosmeticRule(
 internal class AdBlockRuleSet private constructor(
     private val blockedHostRules: Map<String, List<AdBlockNetworkRule>>,
     private val allowedHostRules: Map<String, List<AdBlockNetworkRule>>,
-    private val blockedUrlRules: Map<String, List<AdBlockNetworkRule>>,
-    private val allowedUrlRules: Map<String, List<AdBlockNetworkRule>>,
+    private val blockedUrlRules: Map<Int, List<AdBlockNetworkRule>>,
+    private val allowedUrlRules: Map<Int, List<AdBlockNetworkRule>>,
     private val universalCosmeticRules: List<AdBlockCosmeticRule>,
     private val cosmeticRulesByDomain: Map<String, List<AdBlockCosmeticRule>>,
     val ruleCount: Int
@@ -156,6 +156,12 @@ internal class AdBlockRuleSet private constructor(
         documentUrl: String?,
         resourceType: AdBlockResourceType = AdBlockResourceType.UNKNOWN
     ): Boolean {
+        // Inline and local resources have no filterable host. Skip parsing large data URLs.
+        if (rawUrl.length > MAX_FILTERABLE_URL_LENGTH ||
+            rawUrl.startsWith("data:", ignoreCase = true) ||
+            rawUrl.startsWith("blob:", ignoreCase = true) ||
+            rawUrl.startsWith("about:", ignoreCase = true)
+        ) return false
         val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return false
         val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.')?.removePrefix("www.")
             ?.takeIf { it.isNotBlank() } ?: return false
@@ -222,17 +228,21 @@ internal class AdBlockRuleSet private constructor(
         resourceType: AdBlockResourceType,
         thirdParty: Boolean
     ): Boolean {
-        val labels = host.split('.')
-        for (start in labels.indices) {
-            val suffix = labels.drop(start).joinToString(".")
+        if (index.isEmpty()) return false
+        var end = 0
+        while (end < host.length) {
+            val suffix = host.substring(end)
             val rules = index[suffix] ?: continue
             if (rules.any { it.matches(url, host, documentHost, resourceType, thirdParty) }) return true
+            val dot = host.indexOf('.', end)
+            if (dot < 0) break
+            end = dot + 1
         }
         return false
     }
 
     private fun matchesUrlRules(
-        index: Map<String, List<AdBlockNetworkRule>>,
+        index: Map<Int, List<AdBlockNetworkRule>>,
         url: String,
         host: String,
         documentHost: String?,
@@ -243,7 +253,10 @@ internal class AdBlockRuleSet private constructor(
         val normalized = url.lowercase(Locale.ROOT)
         val seen = HashSet<Int>()
         for (offset in 0..normalized.length - 3) {
-            val candidates = index[normalized.substring(offset, offset + 3)] ?: continue
+            val key = (normalized[offset].code shl 16) or
+                (normalized[offset + 1].code shl 8) or
+                normalized[offset + 2].code
+            val candidates = index[key] ?: continue
             for (rule in candidates) {
                 if (seen.add(rule.id) && rule.matches(url, host, documentHost, resourceType, thirdParty)) {
                     return true
@@ -316,8 +329,8 @@ internal class AdBlockRuleSet private constructor(
         private fun fromFilterLineSources(filterLists: List<Sequence<String>>): AdBlockRuleSet {
             val blockedHosts = LinkedHashMap<String, MutableList<AdBlockNetworkRule>>()
             val allowedHosts = LinkedHashMap<String, MutableList<AdBlockNetworkRule>>()
-            val blockedUrls = LinkedHashMap<String, MutableList<AdBlockNetworkRule>>()
-            val allowedUrls = LinkedHashMap<String, MutableList<AdBlockNetworkRule>>()
+            val blockedUrls = LinkedHashMap<Int, MutableList<AdBlockNetworkRule>>()
+            val allowedUrls = LinkedHashMap<Int, MutableList<AdBlockNetworkRule>>()
             val universalCosmeticRules = mutableListOf<AdBlockCosmeticRule>()
             val cosmeticRulesByDomain = LinkedHashMap<String, MutableList<AdBlockCosmeticRule>>()
             var nextId = 0
@@ -335,9 +348,10 @@ internal class AdBlockRuleSet private constructor(
                 } else {
                     val pattern = rule.urlPattern ?: return
                     val anchor = rule.urlAnchor.orEmpty()
-                    if (anchor.length < 3) return
+                    if (anchor.length != 3) return
                     val target = if (exception) allowedUrls else blockedUrls
-                    target.getOrPut(anchor) { mutableListOf() }.add(rule)
+                    val key = (anchor[0].code shl 16) or (anchor[1].code shl 8) or anchor[2].code
+                    target.getOrPut(key) { mutableListOf() }.add(rule)
                 }
                 parsedNetworkCount++
                 parsedCount++
@@ -495,6 +509,7 @@ internal class AdBlockRuleSet private constructor(
             val excludedDomains: Set<String>
         )
 
+        private const val MAX_FILTERABLE_URL_LENGTH = 8_192
         private const val MAX_COSMETIC_SELECTORS = 350
         private const val MAX_COSMETIC_CSS_CACHE_ENTRIES = 256
         private const val MAX_FILTER_LINE_LENGTH = 2_048

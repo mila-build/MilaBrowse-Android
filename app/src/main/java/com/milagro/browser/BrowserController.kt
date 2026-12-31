@@ -77,7 +77,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -250,6 +252,8 @@ class BrowserController(
     private val webViews = LinkedHashMap<String, WebView>()
     private val pausedWebViewIds = mutableSetOf<String>()
     private val refreshingPageTabIds = mutableSetOf<String>()
+    private val rendererCrashTimestamps = mutableMapOf<String, MutableList<Long>>()
+    private val rendererCrashStoppedTabs = mutableSetOf<String>()
     private val receivedPageFavicons = mutableMapOf<String, Bitmap>()
     var pageFaviconRevision by mutableIntStateOf(0)
         private set
@@ -392,6 +396,17 @@ class BrowserController(
 
     private fun syncPageRefreshActive() {
         pageRefreshActive = isPageRefreshActiveForTab(activeTabId, refreshingPageTabIds)
+    }
+
+    private fun schedulePageRefreshStuckGuard(tabId: String) {
+        ioScope.launch {
+            delay(15_000L)
+            if (tabId in refreshingPageTabIds) {
+                refreshingPageTabIds.remove(tabId)
+                syncPageRefreshActive()
+                if (pullRefreshTabId == tabId) pullRefreshTabId = null
+            }
+        }
     }
     var toolbarGradientIndex by mutableStateOf(0)
     var toolbarShowBack by mutableStateOf(false)
@@ -2708,6 +2723,11 @@ class BrowserController(
     }
 
     fun navigate(input: String) {
+        val tab0 = activeTab
+        if (tab0 != null) {
+            rendererCrashStoppedTabs.remove(tab0.id)
+            rendererCrashTimestamps.remove(tab0.id)
+        }
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return
         val target = normalizeAddress(trimmed)
@@ -2833,8 +2853,10 @@ class BrowserController(
         val tab = activeTab ?: return true
         if (pageRefreshActive) return true
         val view = webViews[tab.id] ?: return true
-        val nativeCanScrollUp = view.canScrollVertically(-1)
         val javascriptEnabled = runCatching { view.settings.javaScriptEnabled }.getOrDefault(false)
+        // Avoid touching the native scroll state on every pull gesture when JS is
+        // enabled; the in-page probe (or a recent scroll) decides instead.
+        val nativeCanScrollUp = if (javascriptEnabled) false else view.canScrollVertically(-1)
         val probe = pullRefreshPageProbes[tab.id]
         val lastScrollAt = lastPageScrollAt[tab.id]
         val recentlyConsumedScroll = lastScrollAt != null &&
@@ -2876,6 +2898,8 @@ class BrowserController(
 
     fun reload() {
         val tab = activeTab ?: return
+        rendererCrashStoppedTabs.remove(tab.id)
+        rendererCrashTimestamps.remove(tab.id)
         val wasStoppedBeforeCommit = stoppedPendingNavigationTabIds.remove(tab.id)
         if (tab.id in refreshingPageTabIds) return
         val view = webViews[tab.id]
@@ -2893,6 +2917,7 @@ class BrowserController(
             } else {
                 refreshingPageTabIds.add(tab.id)
                 syncPageRefreshActive()
+                schedulePageRefreshStuckGuard(tab.id)
                 view.reload()
             }
         } else {
@@ -2933,6 +2958,8 @@ class BrowserController(
 
     fun goHome() {
         val tab = activeTab ?: return
+        rendererCrashStoppedTabs.remove(tab.id)
+        rendererCrashTimestamps.remove(tab.id)
         setTabPageProgress(tab.id, 0)
         updateTab(tab.id) {
             it.copy(url = "about:blank", title = "New tab", loading = false, progress = 0,
@@ -3006,9 +3033,17 @@ class BrowserController(
     fun enterPictureInPictureIfPlaying() {
         if (!isFullscreenVideo || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
         runCatching {
-            val params = android.app.PictureInPictureParams.Builder()
+            val builder = android.app.PictureInPictureParams.Builder()
                 .setAspectRatio(android.util.Rational(16, 9))
-                .build()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                builder.setAutoEnterEnabled(true)
+            }
+            fullscreenVideoView?.let { view ->
+                val rect = android.graphics.Rect()
+                view.getGlobalVisibleRect(rect)
+                if (!rect.isEmpty) builder.setSourceRectHint(rect)
+            }
+            val params = builder.build()
             activity.enterPictureInPictureMode(params)
         }.onFailure {
             toastText = "Picture-in-picture is unavailable on this device"
@@ -3279,6 +3314,7 @@ class BrowserController(
         val tab = resolvedTab ?: return
         if (pendingRecentlyClosedRestoreTabIds.values.any { it == tab.id }) return
         if (tab.id in pendingRecentlyClosedRestoreLoadIds) return
+        if (tab.id in rendererCrashStoppedTabs) return
 
         val existing = webViews[tab.id]
         if (!shouldMaterializeWebViewForTab(
@@ -3763,6 +3799,8 @@ class BrowserController(
                     if (pullRefreshTabId == tabId) pullRefreshTabId = null
                     refreshingPageTabIds.remove(tabId)
                     syncPageRefreshActive()
+                    rendererCrashStoppedTabs.remove(tabId)
+                    rendererCrashTimestamps.remove(tabId)
                 }
                 val current = url ?: view.url ?: return
                 applyReducedPageBlur(view)
@@ -3828,6 +3866,12 @@ class BrowserController(
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                val now = android.os.SystemClock.uptimeMillis()
+                val crashTimes = rendererCrashTimestamps.getOrPut(tabId) { mutableListOf() }
+                crashTimes.removeAll { now - it > 30_000L }
+                crashTimes.add(now)
+                val crashLoop = crashTimes.size >= 3
+                if (crashLoop) rendererCrashStoppedTabs.add(tabId)
                 if (webViews[tabId] === view) {
                     if (pullRefreshTabId == tabId) pullRefreshTabId = null
                     refreshingPageTabIds.remove(tabId)
@@ -3852,7 +3896,7 @@ class BrowserController(
                     it.copy(
                         loading = false,
                         progress = 0,
-                        webViewGeneration = it.webViewGeneration + 1,
+                        webViewGeneration = if (crashLoop) it.webViewGeneration else it.webViewGeneration + 1,
                         errorMessage = "The page renderer stopped. Reload this tab to restore it."
                     )
                 }
@@ -4211,7 +4255,6 @@ class BrowserController(
             if (scrollY != oldScrollY) {
                 lastPageScrollAt[tabId] = android.os.SystemClock.uptimeMillis()
             }
-            scheduleTabPreviewCapture(tabId, view, delayMillis = 96L)
         }
         configureDoNotTrackForWebView(tabId, view)
         // Initial URL delivery is owned exclusively by onWebViewAttached().
@@ -7564,20 +7607,28 @@ class BrowserController(
         isKnownTrackerHost(hostValue)
 
     private fun applyAdBlockCosmetics(view: WebView, pageUrl: String?) {
-        // Third-party filter lists can contain cosmetic selectors that hide form
-        // controls or continue buttons. Never inject those selectors on Google
-        // account/authentication pages.
-        val css = if (contentBlockerEnabled && !isGoogleOAuthUrl(pageUrl.orEmpty())) {
-            adBlockRuleSet.cosmeticCssForPage(pageUrl)
-        } else {
-            ""
+        // Compute the cosmetic CSS off the main thread; it can scan thousands of
+        // selectors. Apply it only if the WebView is still the live one for its
+        // tab and the page URL hasn't changed.
+        ioScope.launch {
+            val css = if (contentBlockerEnabled && !isGoogleOAuthUrl(pageUrl.orEmpty())) {
+                adBlockRuleSet.cosmeticCssForPage(pageUrl)
+            } else {
+                ""
+            }
+            withContext(Dispatchers.Main) {
+                if (activity.isFinishing || activity.isDestroyed) return@withContext
+                if (!webViews.values.any { it === view }) return@withContext
+                val currentUrl = view.url
+                if (pageUrl != null && currentUrl != null && currentUrl != pageUrl) return@withContext
+                val script = if (css.isBlank()) {
+                    "document.getElementById('mila-adblock-cosmetics')?.remove();"
+                } else {
+                    "(()=>{let s=document.getElementById('mila-adblock-cosmetics');if(!s){s=document.createElement('style');s.id='mila-adblock-cosmetics';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSONObject.quote(css)};})();"
+                }
+                runCatching { view.evaluateJavascript(script, null) }
+            }
         }
-        val script = if (css.isBlank()) {
-            "document.getElementById('mila-adblock-cosmetics')?.remove();"
-        } else {
-            "(()=>{let s=document.getElementById('mila-adblock-cosmetics');if(!s){s=document.createElement('style');s.id='mila-adblock-cosmetics';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSONObject.quote(css)};})();"
-        }
-        view.evaluateJavascript(script, null)
     }
 
     private fun applyReducedPageBlur(view: WebView) {

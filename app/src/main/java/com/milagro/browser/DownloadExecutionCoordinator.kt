@@ -471,9 +471,7 @@ class ProfileDownloadForegroundService : Service() {
 
     private fun refreshForegroundNotification(profileIds: Set<String>) {
         val records = profileIds.flatMap { id -> profileRecords[id].orEmpty() }
-        val names = if (records.isEmpty()) {
-            profileIds.filter { it.isNotBlank() }
-        } else emptyList()
+        val names = emptyList<String>()
         val notification = DownloadExecutionCoordinator.notification(this, names, records)
         val manager = getSystemService(NotificationManager::class.java)
         manager?.notify(LEGACY_NOTIFICATION_ID, notification)
@@ -540,6 +538,12 @@ class ProfileDownloadForegroundService : Service() {
         }
 
         fun stopProfile(context: Context, profileId: String) {
+            // Skip starting the service when this profile never owned an active
+            // download, so no empty notification flashes on screen.
+            val wasActive = context.getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getStringSet(KEY_ACTIVE_LEGACY_PROFILES, emptySet())
+                .orEmpty().contains(profileId)
+            if (!wasActive) return
             // Also stop the dataSync fallback if API 34+ rejected UIDT scheduling.
             val intent = Intent(context, ProfileDownloadForegroundService::class.java)
                 .setAction(ACTION_REMOVE_PROFILE)

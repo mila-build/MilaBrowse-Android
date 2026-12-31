@@ -70,8 +70,10 @@ internal class MilaPullRefreshIndicatorState(
      * animation as soon as the user's finger takes control again.
      */
     fun updateDistanceFraction(value: Float) {
+        val coerced = value.coerceAtLeast(0f)
+        if (!animating.value && coerced == distance.floatValue) return
         cancelOngoingAnimation()
-        distance.floatValue = value.coerceAtLeast(0f)
+        distance.floatValue = coerced
     }
 
     fun setReducedMotionEnabled(enabled: Boolean) {

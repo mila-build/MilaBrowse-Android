@@ -958,14 +958,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             // that case; valid inset values remain authoritative and are never
             // applied twice.
             val fallbackStatusBarPadding = if (statusBarInsetTop == 0) {
-                val statusBarResource = context.resources.getIdentifier(
-                    "status_bar_height", "dimen", "android"
-                )
-                if (statusBarResource != 0) {
-                    with(density) { context.resources.getDimensionPixelSize(statusBarResource).toDp() }
-                } else {
-                    MilaTokens.Space.dp24
-                }
+                MilaTokens.Space.dp24
             } else {
                 MilaTokens.Space.dp0
             }
