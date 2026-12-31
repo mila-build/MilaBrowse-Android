@@ -4436,7 +4436,7 @@ class BrowserController(
         previewCaptureVersions[tab.id] = captureToken
         previewCaptureJobs.remove(tab.id)?.cancel()
 
-        val (previewWidth, previewHeight) = tabPreviewBitmapDimensions(view.width, view.height, targetWidth = 720)
+        val (previewWidth, previewHeight) = tabPreviewBitmapDimensions(view.width, view.height, targetWidth = 360)
         val bitmap = try {
             createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565)
         } catch (_: Throwable) {

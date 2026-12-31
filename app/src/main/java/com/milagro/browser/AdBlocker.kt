@@ -188,8 +188,7 @@ internal class AdBlockRuleSet private constructor(
 
         // Only inspect rules attached to this host or one of its parent domains.
         // Domain-excluded rules are checked again below before they can be applied.
-        val candidates = LinkedHashSet<AdBlockCosmeticRule>()
-        candidates.addAll(universalCosmeticRules)
+        val candidates = LinkedHashSet<AdBlockCosmeticRule>(universalCosmeticRules)
         var suffixStart = 0
         while (suffixStart < host.length) {
             cosmeticRulesByDomain[host.substring(suffixStart)]?.let(candidates::addAll)
@@ -198,7 +197,10 @@ internal class AdBlockRuleSet private constructor(
             suffixStart = nextDot + 1
         }
 
-        val applicable = candidates.filter { it.appliesTo(host) }
+        val applicable = ArrayList<AdBlockCosmeticRule>(candidates.size)
+        for (rule in candidates) {
+            if (rule.appliesTo(host)) applicable.add(rule)
+        }
         val css = if (applicable.isEmpty()) {
             ""
         } else {
@@ -252,14 +254,20 @@ internal class AdBlockRuleSet private constructor(
         if (url.length < 3 || index.isEmpty()) return false
         val normalized = url.lowercase(Locale.ROOT)
         val seen = HashSet<Int>()
-        for (offset in 0..normalized.length - 3) {
+        val lastOffset = normalized.length - 3
+        for (offset in 0..lastOffset) {
             val key = (normalized[offset].code shl 16) or
                 (normalized[offset + 1].code shl 8) or
                 normalized[offset + 2].code
             val candidates = index[key] ?: continue
-            for (rule in candidates) {
-                if (seen.add(rule.id) && rule.matches(url, host, documentHost, resourceType, thirdParty)) {
-                    return true
+            if (candidates.size == 1) {
+                val rule = candidates[0]
+                if (rule.matches(url, host, documentHost, resourceType, thirdParty)) return true
+            } else {
+                for (rule in candidates) {
+                    if (seen.add(rule.id) && rule.matches(url, host, documentHost, resourceType, thirdParty)) {
+                        return true
+                    }
                 }
             }
         }
