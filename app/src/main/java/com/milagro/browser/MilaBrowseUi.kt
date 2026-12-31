@@ -1,8 +1,10 @@
+@file:Suppress("ModifierParameter")
 package com.milagro.browser
 
 import android.graphics.BitmapFactory
 import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
 import android.provider.Settings as AndroidSettings
 import android.os.Build
 import android.Manifest
@@ -205,6 +207,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -1553,7 +1556,7 @@ private fun BrowserScreen(controller: BrowserController) {
 
     val pendingAppLink = controller.pendingExternalAppLink
     if (isBrowserScreen && pendingAppLink != null) {
-        val parsedLink = Uri.parse(pendingAppLink)
+        val parsedLink = pendingAppLink.toUri()
         MilaCompactDialog(
             onDismissRequest = controller::dismissPendingExternalAppLink,
             title = { Text("Open in another app?") },
@@ -1782,7 +1785,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
 
 private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
     if (tab.url == "about:blank") return ""
-    val host = runCatching { Uri.parse(tab.url).host }
+    val host = runCatching { tab.url.toUri().host }
         .getOrNull()?.lowercase()?.removePrefix("www.")?.trimEnd('.')
         ?.takeIf { it.isNotBlank() }
     val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
@@ -2630,7 +2633,7 @@ private fun TabPreviewCard(
     }
     val domain = remember(tab.url) {
         if (blankTab) "Mila Home"
-        else runCatching { Uri.parse(tab.url).host?.removePrefix("www.") }
+        else runCatching { tab.url.toUri().host?.removePrefix("www.") }
             .getOrNull().orEmpty().ifBlank { "Web page" }
     }
     val pageTitle = tab.title.trim().takeIf {
@@ -4335,8 +4338,8 @@ private fun BookmarksScreen(controller: BrowserController) {
     var pendingBookmarkImport by remember { mutableStateOf<String?>(null) }
     var importTargetProfileId by rememberSaveable { mutableStateOf(controller.activeProfileId) }
     var uniqueImportCandidates by remember { mutableStateOf<List<MilaBookmark>>(emptyList()) }
-    var importCandidateCount by remember { mutableStateOf(0) }
-    var duplicateImportCount by remember { mutableStateOf(0) }
+    var importCandidateCount by remember { mutableIntStateOf(0) }
+    var duplicateImportCount by remember { mutableIntStateOf(0) }
     var importPreviewReady by remember { mutableStateOf(false) }
     var importPreviewProfileId by remember { mutableStateOf("") }
     val allBookmarksSnapshot = controller.bookmarks.toList()
@@ -4733,7 +4736,7 @@ private fun HistoryVisitRow(
     onStartSelection: () -> Unit
 ) {
     var menuExpanded by remember(item.id) { mutableStateOf(false) }
-    val host = Uri.parse(item.url).host.orEmpty().removePrefix("www.")
+    val host = item.url.toUri().host.orEmpty().removePrefix("www.")
     val title = item.title.trim().ifBlank { host.ifBlank { item.url } }
     val rowShape = milaCorner(MilaTokens.Space.dp15)
     Row(
@@ -5039,7 +5042,7 @@ private fun ReadingListScreen(controller: BrowserController) {
                         Box(Modifier.weight(1f)) {
                             PageListRow(
                                 page.title,
-                                "Offline text · ${Uri.parse(page.url).host.orEmpty()}",
+                                "Offline text · ${page.url.toUri().host.orEmpty()}",
                                 Icons.Default.Article,
                                 onClick = { controller.openOfflinePage(page.id) },
                                 onDelete = { controller.removeOfflinePage(page.id) }
@@ -7748,7 +7751,7 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         "Image" -> context.imageUrl
         else -> context.linkUrl ?: context.videoUrl ?: context.imageUrl
     }
-    val previewHost = previewTarget?.let { runCatching { Uri.parse(it).host }.getOrNull() }
+    val previewHost = previewTarget?.let { runCatching { it.toUri().host }.getOrNull() }
         ?.takeIf { it.isNotBlank() }
         ?: "Selected item"
 
@@ -7962,7 +7965,7 @@ private fun SiteInfoSheet(controller: BrowserController) {
             )
             Spacer(Modifier.width(MilaTokens.Space.dp12))
             Column(Modifier.weight(1f)) {
-                Text(Uri.parse(url).host ?: "New tab", fontWeight = FontWeight.SemiBold)
+                Text(url.toUri().host ?: "New tab", fontWeight = FontWeight.SemiBold)
                 Text(if (secure) "Connection uses HTTPS" else "Connection isn't using HTTPS", fontSize = MilaTokens.Type.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

@@ -1,3 +1,4 @@
+@file:Suppress("ModifierParameter")
 package com.milagro.browser
 
 import androidx.compose.animation.animateColorAsState

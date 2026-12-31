@@ -1,3 +1,4 @@
+@file:Suppress("UseKtx", "ObsoleteSdkInt")
 package com.milagro.browser
 
 import android.app.Activity

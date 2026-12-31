@@ -1,3 +1,4 @@
+@file:Suppress("RequiresFeature")
 package com.milagro.browser.browser
 import android.content.Context
 import android.content.Intent

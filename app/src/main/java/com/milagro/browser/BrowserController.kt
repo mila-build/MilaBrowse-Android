@@ -1,3 +1,4 @@
+@file:Suppress("RequiresFeature", "UseKtx")
 package com.milagro.browser
 
 import android.app.role.RoleManager
@@ -13,7 +14,10 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.net.Uri
+import androidx.core.net.toUri
+import androidx.core.view.isVisible
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
@@ -49,6 +53,8 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.webkit.ProfileStore
@@ -371,7 +377,7 @@ class BrowserController(
     var cornerStyle by mutableStateOf("Rounded")
     var confirmCloseTabs by mutableStateOf(true)
     var accentStrength by mutableStateOf("Strong")
-    var paletteIndex by mutableStateOf(0)
+    var paletteIndex by mutableIntStateOf(0)
     var toolbarDensity by mutableStateOf("Compact")
     var tabPreviewSize by mutableStateOf("Compact")
     var toolbarPosition by mutableStateOf("Top")
@@ -408,7 +414,7 @@ class BrowserController(
             }
         }
     }
-    var toolbarGradientIndex by mutableStateOf(0)
+    var toolbarGradientIndex by mutableIntStateOf(0)
     var toolbarShowBack by mutableStateOf(false)
     var toolbarShowPageIcon by mutableStateOf(false)
     var toolbarShowReload by mutableStateOf(false)
@@ -426,7 +432,7 @@ class BrowserController(
         private set
     var adBlockFilterCount by mutableIntStateOf(AdBlockRuleSet.builtInOnly().ruleCount)
         private set
-    var adBlockListsUpdatedAt by mutableStateOf(0L)
+    var adBlockListsUpdatedAt by mutableLongStateOf(0L)
         private set
     var adBlockListsRefreshing by mutableStateOf(false)
         private set
@@ -441,7 +447,7 @@ class BrowserController(
     var readerTextScale by mutableIntStateOf(100)
     var readerLineSpacing by mutableIntStateOf(150)
     var readerTheme by mutableStateOf("Light")
-    var pageTextSize by mutableStateOf(100)
+    var pageTextSize by mutableIntStateOf(100)
     var toastText by mutableStateOf("")
         private set
     var toastActionLabel by mutableStateOf("")
@@ -475,11 +481,11 @@ class BrowserController(
     var profileEditorId by mutableStateOf<String?>(null)
     private var profileEditorReturnsToProfiles = false
     var profileDraftName by mutableStateOf("")
-    var profileDraftAccent by mutableStateOf(0)
+    var profileDraftAccent by mutableIntStateOf(0)
     var profileDraftIconKey by mutableStateOf("person")
     var profileDraftIconOrbEnabled by mutableStateOf(true)
     var profileDraftGroupIconKey by mutableStateOf("folder")
-    var profileDraftToolbarGradientIndex by mutableStateOf(0)
+    var profileDraftToolbarGradientIndex by mutableIntStateOf(0)
     var profileDraftOmniboxLoadingStyle by mutableStateOf(DEFAULT_PAGE_LOADING_STYLE)
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
@@ -1368,10 +1374,10 @@ class BrowserController(
             if (!shortcutManager.isRequestPinShortcutSupported) {
                 throw IllegalStateException("This launcher doesn't support pinned shortcuts")
             }
-            val title = tab.title.ifBlank { Uri.parse(tab.url).host ?: "Mila page" }.trim()
+            val title = tab.title.ifBlank { tab.url.toUri().host ?: "Mila page" }.trim()
             val launchIntent = Intent(activity, com.milagro.browser.browser.BrowserActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
-                data = Uri.parse(tab.url)
+                data = tab.url.toUri()
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val shortcutIcon = receivedPageFavicons[tab.id]
@@ -2640,10 +2646,10 @@ class BrowserController(
 
     private fun launchExternalAppLink(rawUrl: String) {
         val parsed = runCatching {
-            if (Uri.parse(rawUrl).scheme.equals("intent", ignoreCase = true)) {
+            if (rawUrl.toUri().scheme.equals("intent", ignoreCase = true)) {
                 Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME)
             } else {
-                Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))
+                Intent(Intent.ACTION_VIEW, rawUrl.toUri())
             }
         }.getOrNull()
         if (parsed == null) {
@@ -2714,7 +2720,7 @@ class BrowserController(
 
     private fun fallbackPageTitle(url: String): String {
         if (url == "about:blank") return "New tab"
-        val host = runCatching { Uri.parse(url).host }.getOrNull()?.removePrefix("www.")
+        val host = runCatching { url.toUri().host }.getOrNull()?.removePrefix("www.")
         return host?.takeIf { it.isNotBlank() } ?: "Web page"
     }
 
@@ -3400,7 +3406,7 @@ class BrowserController(
                     if (
                         showTabPreviews && !privateMode && sheet == MilaSheet.NONE &&
                         activityResumed && existing.isAttachedToWindow &&
-                        existing.visibility == View.VISIBLE
+                        existing.isVisible
                     ) {
                         scheduleTabPreviewCapture(tab.id, existing, delayMillis = 48L)
                     }
@@ -3421,7 +3427,7 @@ class BrowserController(
                 screen != MilaScreen.BROWSER ||
                 !activityResumed ||
                 !view.isAttachedToWindow ||
-                view.visibility != View.VISIBLE ||
+                !view.isVisible ||
                 view.alpha <= 0f
             ) return@postDelayed
 
@@ -3436,7 +3442,7 @@ class BrowserController(
                     screen != MilaScreen.BROWSER ||
                     !activityResumed ||
                     !view.isAttachedToWindow ||
-                    view.visibility != View.VISIBLE ||
+                    !view.isVisible ||
                     view.alpha <= 0f
                 ) return@post
 
@@ -4388,7 +4394,7 @@ class BrowserController(
                 !activityResumed ||
                 !showTabPreviews ||
                 !view.isAttachedToWindow ||
-                view.visibility != View.VISIBLE
+                !view.isVisible
             ) return@Runnable
 
             val latestTab = tabs.firstOrNull { it.id == tabId } ?: return@Runnable
@@ -4411,7 +4417,7 @@ class BrowserController(
             screen != MilaScreen.BROWSER ||
             (sheet != MilaSheet.NONE && !allowWhileSheetOpen) ||
             (!outgoingCapture && activeTabId != tab.id) || webViews[tab.id] !== view ||
-            !view.isAttachedToWindow || view.visibility != View.VISIBLE ||
+            !view.isAttachedToWindow || !view.isVisible ||
             view.width <= 0 || view.height <= 0
         ) {
             previewCaptureOutgoingTabs.remove(tab.id)
@@ -4432,7 +4438,7 @@ class BrowserController(
 
         val (previewWidth, previewHeight) = tabPreviewBitmapDimensions(view.width, view.height, targetWidth = 720)
         val bitmap = try {
-            Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565)
+            createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565)
         } catch (_: Throwable) {
             complete()
             return
@@ -4462,7 +4468,7 @@ class BrowserController(
                             isActiveTab = activeTabId == tab.id || tab.id in previewCaptureOutgoingTabs,
                             noOverlay = sheet == MilaSheet.NONE || allowWhileSheetOpen,
                             viewAttached = view.isAttachedToWindow,
-                            viewVisible = view.visibility == View.VISIBLE
+                            viewVisible = view.isVisible
                         )
                     ) {
                         previewCaptureOutgoingTabs.remove(tab.id)
@@ -4592,7 +4598,7 @@ class BrowserController(
     fun tabPageProgress(tabId: String): Int {
         val state = tabProgressStates[tabId] ?: run {
             val initial = tabs.firstOrNull { it.id == tabId }?.progress ?: 0
-            mutableStateOf(initial).also { tabProgressStates[tabId] = it }
+            mutableIntStateOf(initial).also { tabProgressStates[tabId] = it }
         }
         return state.value
     }
@@ -4601,7 +4607,7 @@ class BrowserController(
         if (tabId.isBlank()) return
         val state = tabProgressStates[tabId] ?: run {
             val initial = tabs.firstOrNull { it.id == tabId }?.progress ?: progress
-            mutableStateOf(initial).also { tabProgressStates[tabId] = it }
+            mutableIntStateOf(initial).also { tabProgressStates[tabId] = it }
         }
         val bounded = progress.coerceIn(0, 100)
         if (state.value != bounded) state.value = bounded
@@ -4899,7 +4905,7 @@ class BrowserController(
     }
 
     private fun applyScripts(view: WebView, url: String, profileId: String) {
-        val host = Uri.parse(url).host?.lowercase().orEmpty()
+        val host = url.toUri().host?.lowercase().orEmpty()
         // Never inject user scripts into browser-owned or Google account authentication pages.
         if (host.isBlank() || host == "accounts.google.com" || host.endsWith(".accounts.google.com")) return
         scripts.filter {
@@ -5467,7 +5473,7 @@ class BrowserController(
         val tabId = tab.id
         val pageUrl = tab.url
         val profileId = tab.profileId
-        val parsed = Uri.parse(pageUrl)
+        val parsed = pageUrl.toUri()
         val host = parsed.host?.takeIf { it.isNotBlank() } ?: return
         if (!privateMode && !canAccessProfileStorage(
                 profiles.firstOrNull { it.id == profileId },
@@ -7681,7 +7687,7 @@ class BrowserController(
     }
 
     private fun resolvedDefaultBrowserPackage(): String? {
-        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+        val browserIntent = Intent(Intent.ACTION_VIEW, "https://example.com".toUri())
             .addCategory(Intent.CATEGORY_BROWSABLE)
         return runCatching {
             activity.packageManager.resolveActivity(
