@@ -5017,7 +5017,7 @@ tap_node "$OUT/scripts-profile-category.xml" desc "Scripts"
 wait_for_ui_text "Write" "scripts-opened-from-profile-tools"
 dump_ui /sdcard/mila-scripts.xml "$OUT/scripts.xml"
 capture_screen "screen-scripts" "User scripts screen"
-tap_node "$OUT/scripts.xml" text "Write"
+tap_node "$OUT/scripts.xml" desc "Write a user script"
 sleep 2
 dump_ui /sdcard/mila-script-editor.xml "$OUT/script-editor.xml"
 grep -q 'JavaScript' "$OUT/script-editor.xml"
@@ -5073,7 +5073,7 @@ PY
 save_button_visible=false
 for attempt in $(seq 1 8); do
   dump_ui "/data/local/tmp/mila-script-editor-enabled.xml" "$OUT/script-editor-enabled.xml"
-  if grep -Fq 'text="Save script"' "$OUT/script-editor-enabled.xml"; then
+  if grep -Fq 'content-desc="Save script"' "$OUT/script-editor-enabled.xml"; then
     save_button_visible=true
     break
   fi
@@ -5086,7 +5086,7 @@ if [[ "$save_button_visible" != true ]]; then
   cat "$OUT/script-editor-enabled.xml"
   exit 1
 fi
-tap_node "$OUT/script-editor-enabled.xml" text "Save script"
+tap_node "$OUT/script-editor-enabled.xml" desc "Save script"
 sleep 2
 start_activity com.milagro.browser/.browser.BrowserActivity -a android.intent.action.VIEW -d 'http://127.0.0.1:8765/userscript-target.html' >/dev/null
 wait_for_saved_url "userscript-target.html" "userscript-target"
