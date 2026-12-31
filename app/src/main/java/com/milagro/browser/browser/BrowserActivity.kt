@@ -17,20 +17,27 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
 import com.milagro.browser.MilaBrowseApp
+import com.milagro.browser.initialMilaThemeMode
 import com.milagro.browser.resolveMilaDarkMode
+import com.milagro.browser.resolveMilaSurfaceColor
 import android.webkit.WebStorage
 import android.webkit.WebViewDatabase
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 
-private fun configureMilaWindow(activity: ComponentActivity) {
-    val prefs = activity.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
-    val legacyMode = if (prefs.getBoolean("darkMode", false)) "Dark" else "Light"
-    val themeMode = prefs.getString("themeMode", legacyMode)
-        ?.takeIf { it in setOf("System", "Light", "Dark") } ?: legacyMode
-    val systemIsDark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+/** Reads the same theme selection and surface color that Compose uses, including AMOLED. */
+private fun resolvedMilaWindowAppearance(context: Context): Pair<Boolean, Int> {
+    val prefs = context.getSharedPreferences("mila_browser_v1", Context.MODE_PRIVATE)
+    val legacyDarkMode = prefs.getBoolean("darkMode", false).takeIf { prefs.contains("darkMode") }
+    val themeMode = initialMilaThemeMode(prefs.getString("themeMode", null), legacyDarkMode)
+    val systemIsDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
-    val darkMode = resolveMilaDarkMode(themeMode, systemIsDark)
+    return resolveMilaDarkMode(themeMode, systemIsDark) to
+        resolveMilaSurfaceColor(themeMode, systemIsDark)
+}
+
+private fun configureMilaWindow(activity: ComponentActivity) {
+    val (darkMode, _) = resolvedMilaWindowAppearance(activity)
     val window = activity.window
     // Preserve the recovered launcher splash/window background until Compose paints
     // the app's opaque surface; replacing it here would hide the centred Mila mark.
@@ -273,8 +280,7 @@ class PrivateBrowserActivity : ComponentActivity() {
     }
 
     private fun showPrivateSessionStartup() {
-        val darkMode = getSharedPreferences("mila_browser_v1", MODE_PRIVATE).getBoolean("darkMode", false)
-        val surfaceColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
+        val (darkMode, surfaceColor) = resolvedMilaWindowAppearance(this)
         val textColor = if (darkMode) AndroidColor.rgb(234, 240, 236) else AndroidColor.rgb(35, 37, 43)
         val message = TextView(this).apply {
             text = "Starting a clean private session…"
@@ -311,8 +317,7 @@ class PrivateBrowserActivity : ComponentActivity() {
     private fun showPrivateModeUnavailable(
         reason: String = "Private browsing needs a newer Android System WebView with complete website-data clearing support. Update Android System WebView and try again."
     ) {
-        val darkMode = getSharedPreferences("mila_browser_v1", MODE_PRIVATE).getBoolean("darkMode", false)
-        val surfaceColor = if (darkMode) AndroidColor.rgb(17, 21, 18) else AndroidColor.rgb(248, 250, 248)
+        val (darkMode, surfaceColor) = resolvedMilaWindowAppearance(this)
         val textColor = if (darkMode) AndroidColor.rgb(234, 240, 236) else AndroidColor.rgb(35, 37, 43)
         val message = TextView(this).apply {
             text = reason

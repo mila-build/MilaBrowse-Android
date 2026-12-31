@@ -6904,7 +6904,6 @@ class BrowserController(
         val legacyDarkMode = prefs.getBoolean("darkMode", false).takeIf { prefs.contains("darkMode") }
         themeMode = initialMilaThemeMode(prefs.getString("themeMode", null), legacyDarkMode)
         darkMode = resolveMilaDarkMode(themeMode, systemAppearanceIsDark())
-        webSurfaceColor = resolveMilaSurfaceColor(themeMode, systemAppearanceIsDark())
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
         showTabPreviews = prefs.getBoolean("showTabPreviews", true)
         showHomeQuickLinks = prefs.getBoolean("showHomeQuickLinks", true)
@@ -6950,6 +6949,8 @@ class BrowserController(
         popupsEnabled = prefs.getBoolean("popupsEnabled", true)
         imagesEnabled = prefs.getBoolean("imagesEnabled", true)
         pageTextSize = normalizePageTextSize(prefs.getInt("pageTextSize", 100))
+        // Surface color needs the loaded palette, accent strength and dynamic palette.
+        webSurfaceColor = currentWebSurfaceColor()
         // Remove legacy controls that no longer map to real toolbar or animation behavior.
         prefs.edit()
             .remove("animationsEnabled")
@@ -7161,19 +7162,27 @@ class BrowserController(
         (activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
 
+    private fun currentWebSurfaceColor(systemIsDark: Boolean = systemAppearanceIsDark()): Int =
+        resolveMilaSurfaceColor(
+            themeMode = themeMode,
+            systemIsDark = systemIsDark,
+            dynamicPalette = dynamicPalette,
+            accent = androidx.compose.ui.graphics.Color(
+                accentColorForStrength(
+                    milaPalettes[activePaletteIndex].color.toInt(),
+                    accentStrength
+                )
+            )
+        )
+
     private fun applyResolvedThemeMode() {
         val systemIsDark = systemAppearanceIsDark()
         val resolvedDark = resolveMilaDarkMode(themeMode, systemIsDark)
-        val resolvedSurfaceColor = resolveMilaSurfaceColor(themeMode, systemIsDark)
+        val resolvedSurfaceColor = currentWebSurfaceColor(systemIsDark)
         darkMode = resolvedDark
         // Dark and AMOLED are both dark themes, but have different backing
         // surfaces. Always refresh WebViews when the actual surface color changes.
-        if (webSurfaceColor != resolvedSurfaceColor) {
-            webSurfaceColor = resolvedSurfaceColor
-            scheduleWebViewUpdates("surface-color") { _, view ->
-                view.setBackgroundColor(resolvedSurfaceColor)
-            }
-        }
+        if (webSurfaceColor != resolvedSurfaceColor) setWebSurfaceColor(resolvedSurfaceColor)
         persistSetting("darkMode", resolvedDark)
     }
 
@@ -7237,7 +7246,12 @@ class BrowserController(
         toastText = if (value) "Desktop site enabled for this tab" else "Mobile site enabled for this tab"
     }
 
-    fun updateDynamicPalette(value: Boolean) { dynamicPalette = value; persistSetting("dynamicPalette", value) }
+    fun updateDynamicPalette(value: Boolean) {
+        dynamicPalette = value
+        persistSetting("dynamicPalette", value)
+        val resolved = currentWebSurfaceColor()
+        if (webSurfaceColor != resolved) setWebSurfaceColor(resolved)
+    }
     fun setPreviews(value: Boolean) {
         showTabPreviews = value
         persistSetting("showTabPreviews", value)
@@ -7262,7 +7276,7 @@ class BrowserController(
         persistSetting("showHomeRecentPages", value)
     }
     fun updateNewTabDensity(value: String) {
-        val normalized = value.takeIf { it in setOf("Compact", "Comfortable") } ?: "Comfortable"
+        val normalized = value.takeIf { it in setOf("Compact", "Comfortable") } ?: "Compact"
         newTabDensity = normalized
         persistSetting("newTabDensity", normalized)
     }
@@ -7315,6 +7329,8 @@ class BrowserController(
         val normalized = value.takeIf { it in accentStrengthOptions } ?: "Strong"
         accentStrength = normalized
         persistSetting("accentStrength", normalized)
+        val resolved = currentWebSurfaceColor()
+        if (webSurfaceColor != resolved) setWebSurfaceColor(resolved)
     }
     fun setPalette(value: Int) {
         paletteIndex = value.coerceIn(0, milaPalettes.lastIndex)
@@ -7323,6 +7339,8 @@ class BrowserController(
         dynamicPalette = true
         persistSetting("dynamicPalette", true)
         persistSetting("paletteIndex", paletteIndex)
+        val resolved = currentWebSurfaceColor()
+        if (webSurfaceColor != resolved) setWebSurfaceColor(resolved)
         toastText = "${milaPalettes[paletteIndex].name} Mila colors applied"
     }
     fun updateSearchEngine(value: String) {

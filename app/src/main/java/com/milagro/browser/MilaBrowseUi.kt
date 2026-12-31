@@ -869,7 +869,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     LaunchedEffect(controller.toastText, controller.toastActionLabel, controller.undoVersion) {
         val message = controller.toastText
         if (message.isNotBlank()) {
-            if (!shouldShowMilaFeedback(message, controller.toastActionLabel.isNotBlank())) {
+            val hasAction = controller.toastActionLabel.isNotBlank()
+            // An Undo snackbar takes priority over plain information toasts.
+            // Without this, a toast written after offerUndo hides the only way
+            // to undo a delete or a closed tab.
+            val showToast = hasAction ||
+                (controller.pendingUndoCount == 0 && shouldShowMilaFeedback(message, false))
+            if (!showToast) {
                 controller.consumeToast()
                 return@LaunchedEffect
             }
