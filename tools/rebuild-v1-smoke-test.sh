@@ -6006,12 +6006,16 @@ for noise in "READER_NAV_NOISE" "READER_AD_NOISE" "READER_FORM_NOISE"; do
     exit 1
   fi
 done
-for control in "A−" "100%" "A+" "Line 150%" "Light"; do
+for control in "A−" "100%" "A+" "150%"; do
   grep -Fq "text=\"$control\"" "$OUT/reader-mode.xml" || {
     echo "Reader Mode is missing its $control appearance control."
     exit 1
   }
 done
+grep -Fq 'content-desc="Switch Reader theme"' "$OUT/reader-mode.xml" || {
+  echo "Reader Mode is missing its reading theme control."
+  exit 1
+}
 capture_screen "screen-reader" "Reader mode screen"
 tap_node "$OUT/reader-mode.xml" desc "Reader controls help"
 wait_for_ui_text "Reader controls" "reader-mode-help"
@@ -6116,8 +6120,7 @@ grep -Fq 'text="Open follow-up page"' "$OUT/recent-closed-base.xml" || {
 long_press_node "$OUT/recent-closed-base.xml" text "RECENT_CLOSED_BASE_MARKER"
 sleep 0.7
 dump_ui "/data/local/tmp/mila-native-text-long-press.xml" "$OUT/native-text-long-press.xml"
-if grep -Fq 'content-desc="Close context menu"' "$OUT/native-text-long-press.xml" ||
-   grep -Fq 'text="Open item"' "$OUT/native-text-long-press.xml"; then
+if grep -Fq 'content-desc="Mila compact page context menu"' "$OUT/native-text-long-press.xml"; then
   echo "Long-pressing ordinary page text was intercepted by Mila's custom link menu."
   exit 1
 fi
@@ -6133,8 +6136,7 @@ for selector in "MILA_SINGLE_LINE_SELECTION_TEXT" "MILA_MULTILINE_SELECTION_TEXT
   long_press_node "$OUT/recent-closed-base.xml" text "$selector"
   sleep 0.6
   dump_ui "/data/local/tmp/mila-native-editable-long-press.xml" "$OUT/native-editable-long-press.xml"
-  if grep -Fq 'content-desc="Close context menu"' "$OUT/native-editable-long-press.xml" ||
-     grep -Fq 'text="Open item"' "$OUT/native-editable-long-press.xml"; then
+  if grep -Fq 'content-desc="Mila compact page context menu"' "$OUT/native-editable-long-press.xml"; then
     echo "Long-pressing editable webpage content was intercepted by Mila's link/image menu: $selector"
     exit 1
   fi
@@ -6155,38 +6157,48 @@ if [[ -z "$image_center" ]]; then
 fi
 read -r image_x image_y <<< "$image_center"
 adb shell input swipe "$image_x" "$image_y" "$image_x" "$image_y" 1100
-wait_for_ui_text "Open item" "native-image-context"
+wait_for_ui_text "Mila compact page context menu" "native-image-context"
 dump_ui "/data/local/tmp/mila-native-image-context.xml" "$OUT/native-image-context.xml"
-grep -Fq 'text="Image"' "$OUT/native-image-context.xml" || {
+grep -Fq 'text="Image · ' "$OUT/native-image-context.xml" || {
   echo "Long-pressing a standalone image did not expose the image-specific context group."
   exit 1
 }
 press_system_back
 
 long_press_node "$OUT/recent-closed-base.xml" text "Open follow-up page"
-wait_for_ui_text "Open item" "context-popup"
+wait_for_ui_text "Mila compact page context menu" "context-popup"
 dump_ui "/data/local/tmp/mila-context-popup.xml" "$OUT/context-popup.xml"
 adb shell screencap -p /sdcard/mila-media-context-menu-positioned.png
 adb pull /sdcard/mila-media-context-menu-positioned.png "$OUT/media-context-menu-positioned.png" >/dev/null
 assert_not_black_screen "$OUT/media-context-menu-positioned.png" "Positioned media/link long-press menu"
-for action in "Open item" "Link" "New tab" "Background" "Private" "Copy link" "Download"; do
+for action in "Open" "New tab" "Background" "Private" "Copy link" "More"; do
   if ! grep -Fq "text=\"$action\"" "$OUT/context-popup.xml" &&
      ! grep -Fq "content-desc=\"$action\"" "$OUT/context-popup.xml"; then
     echo "Anchored Link context popup is missing its $action label/accessibility action."
     exit 1
   fi
 done
-grep -Fq 'history-delete-fixture.html' "$OUT/context-popup.xml" || {
-  echo "Anchored context popup did not show the target URL preview."
+grep -Fq 'text="Link · ' "$OUT/context-popup.xml" || {
+  echo "Anchored context popup did not show the Link group and target host preview."
   exit 1
 }
+# Download and Share sit behind the compact More disclosure.
+tap_node "$OUT/context-popup.xml" text "More"
+wait_for_ui_text "Less" "context-popup-expanded"
+dump_ui "/data/local/tmp/mila-context-popup-expanded.xml" "$OUT/context-popup-expanded.xml"
+for action in "Download" "Share" "Less"; do
+  if ! grep -Fq "text=\"$action\"" "$OUT/context-popup-expanded.xml" &&
+     ! grep -Fq "content-desc=\"$action\"" "$OUT/context-popup-expanded.xml"; then
+    echo "Expanded Link context popup is missing its $action label/accessibility action."
+    exit 1
+  fi
+done
 press_system_back
 context_menu_back_dismissed=false
 for attempt in $(seq 1 20); do
   dump_ui "/data/local/tmp/mila-context-popup-after-back.xml" "$OUT/context-popup-after-back.xml"
   if grep -Fq 'text="RECENT_CLOSED_BASE_MARKER"' "$OUT/context-popup-after-back.xml" &&
-     ! grep -Fq 'content-desc="Close context menu"' "$OUT/context-popup-after-back.xml" &&
-     ! grep -Fq 'text="Open item"' "$OUT/context-popup-after-back.xml"; then
+     ! grep -Fq 'content-desc="Mila compact page context menu"' "$OUT/context-popup-after-back.xml"; then
     context_menu_back_dismissed=true
     echo "System Back dismissed the context menu without removing the underlying page."
     break
