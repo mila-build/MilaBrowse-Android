@@ -7420,6 +7420,7 @@ class BrowserController(
             webView.settings.cacheMode = mode
         }
         persistSetting("pageCacheEnabled", value)
+        toastText = if (value) "Page cache enabled" else "Page cache disabled"
     }
     fun updateSwipeToRefreshEnabled(value: Boolean) {
         swipeToRefreshEnabled = value
