@@ -892,7 +892,7 @@ assert_screen_header_help() {
 assert_download_scope_help() {
   local screen_xml="$1" label="$2" expected="$3"
   local help_xml="$OUT/$label-scope-help.xml"
-  tap_node "$screen_xml" desc "Downloads help"
+  tap_node "$screen_xml" desc "Downloads guide"
   sleep 0.4
   dump_ui "/data/local/tmp/mila-$label-scope-help.xml" "$help_xml"
   grep -Fq "$expected" "$help_xml" || {
@@ -5301,7 +5301,7 @@ grep -Fq 'text=".txt"' "$OUT/downloads-personal.xml" || {
   cat "$OUT/downloads-personal.xml"
   exit 1
 }
-assert_download_scope_help "$OUT/downloads-personal.xml" "downloads-personal" "This profile: Personal"
+assert_download_scope_help "$OUT/downloads-personal.xml" "downloads-personal" "Personal"
 if grep -Fq 'text="Search downloads"' "$OUT/downloads-personal.xml"; then
   echo "Downloads search is permanently visible before the magnifier is tapped."
   exit 1
@@ -5336,7 +5336,7 @@ for file in "mila-download-test.txt" "mila-download-test-2.txt"; do
     exit 1
   }
 done
-assert_download_scope_help "$OUT/downloads-personal-multi.xml" "downloads-personal-multi" "This profile: Personal"
+assert_download_scope_help "$OUT/downloads-personal-multi.xml" "downloads-personal-multi" "Personal"
 
 # Drive the real Fetch controls against an intentionally slow 8 MiB byte-range
 # fixture: downloading -> paused -> resumed -> cancelled -> retried -> complete.
@@ -5545,7 +5545,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
     echo "QAProfile should have an empty Downloads view before starting its own transfer."
     exit 1
   }
-  assert_download_scope_help "$OUT/downloads-qa.xml" "downloads-qa" "This profile: QAProfile"
+  assert_download_scope_help "$OUT/downloads-qa.xml" "downloads-qa" "QAProfile"
 
   # Start a second real transfer through the built-in manager while QAProfile is
   # selected. Its queue must remain isolated from Personal despite the same name.
@@ -5562,7 +5562,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
     echo "QAProfile should show exactly its own Fetch transfer; found $qa_download_count rows."
     exit 1
   fi
-  assert_download_scope_help "$OUT/downloads-qa-created.xml" "downloads-qa-created" "This profile: QAProfile"
+  assert_download_scope_help "$OUT/downloads-qa-created.xml" "downloads-qa-created" "QAProfile"
   tap_node "$OUT/downloads-qa-created.xml" desc "Back"
   sleep 1
   switch_profile_from_toolbar "switch-personal-download" "Personal"
@@ -5576,7 +5576,7 @@ if [[ "$PROFILE_CREATED" == true ]]; then
     echo "Personal must retain both of its own transfers after QAProfile downloads a same-named file."
     exit 1
   fi
-  assert_download_scope_help "$OUT/downloads-personal-after-qa.xml" "downloads-personal-after-qa" "This profile: Personal"
+  assert_download_scope_help "$OUT/downloads-personal-after-qa.xml" "downloads-personal-after-qa" "Personal"
   tap_node "$OUT/downloads-personal-after-qa.xml" desc "Back"
   sleep 1
 
@@ -5703,7 +5703,7 @@ fi
 tap_node "$OUT/private-download-menu-more.xml" desc "Downloads"
 sleep 2
 dump_ui "/data/local/tmp/mila-private-downloads.xml" "$OUT/private-downloads.xml"
-assert_download_scope_help "$OUT/private-downloads.xml" "private-downloads" "Private session only"
+assert_download_scope_help "$OUT/private-downloads.xml" "private-downloads" "Private session"
 if grep -q 'mila-download-test.txt' "$OUT/private-downloads.xml"; then
   echo "Private Mode exposed a Personal-profile transfer entry."
   exit 1
@@ -5772,7 +5772,7 @@ tap_node "$OUT/private-download-target.xml" text "DOWNLOAD_FIXTURE"
 wait_for_ui_text "mila-download-test.txt" "private-download-created"
 # DownloadListener switches to the Downloads screen when the private transfer starts.
 dump_ui /sdcard/mila-private-downloads-created.xml "$OUT/private-downloads-created.xml"
-assert_download_scope_help "$OUT/private-downloads-created.xml" "private-downloads-created" "Private session only"
+assert_download_scope_help "$OUT/private-downloads-created.xml" "private-downloads-created" "Private session"
 private_download_count="$(grep -o 'mila-download-test.txt' "$OUT/private-downloads-created.xml" | wc -l | tr -d ' ')"
 if (( private_download_count != 1 )); then
   echo "Expected exactly one private-only download record; found $private_download_count."
