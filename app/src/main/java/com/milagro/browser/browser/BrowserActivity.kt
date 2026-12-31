@@ -279,6 +279,7 @@ class PrivateBrowserActivity : ComponentActivity() {
         setContent { MilaBrowseApp(controller = browser, activity = this) }
     }
 
+    @android.annotation.SuppressLint("SetTextI18n")
     private fun showPrivateSessionStartup() {
         val (darkMode, surfaceColor) = resolvedMilaWindowAppearance(this)
         val textColor = if (darkMode) AndroidColor.rgb(234, 240, 236) else AndroidColor.rgb(35, 37, 43)
@@ -314,6 +315,7 @@ class PrivateBrowserActivity : ComponentActivity() {
         )
     }
 
+    @android.annotation.SuppressLint("SetTextI18n")
     private fun showPrivateModeUnavailable(
         reason: String = "Private browsing needs a newer Android System WebView with complete website-data clearing support. Update Android System WebView and try again."
     ) {

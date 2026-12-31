@@ -408,7 +408,7 @@ private fun IconButton(
     val interactionSource = remember { MutableInteractionSource() }
     androidx.compose.material3.IconButton(
         onClick = onClick,
-        modifier = modifier.then(milaPressModifier(interactionSource, enabled)),
+        modifier = modifier.then(Modifier.milaPressModifier(interactionSource, enabled)),
         enabled = enabled,
         interactionSource = interactionSource,
         content = content
@@ -427,7 +427,7 @@ private fun TextButton(
     val interactionSource = remember { MutableInteractionSource() }
     androidx.compose.material3.TextButton(
         onClick = onClick,
-        modifier = modifier.then(milaPressModifier(interactionSource, enabled)),
+        modifier = modifier.then(Modifier.milaPressModifier(interactionSource, enabled)),
         enabled = enabled,
         contentPadding = contentPadding,
         interactionSource = interactionSource,
@@ -449,7 +449,7 @@ private fun FilterChip(
         selected = selected,
         onClick = onClick,
         label = label,
-        modifier = modifier.then(milaPressModifier(interactionSource, enabled)),
+        modifier = modifier.then(Modifier.milaPressModifier(interactionSource, enabled)),
         enabled = enabled,
         leadingIcon = leadingIcon,
         interactionSource = interactionSource

@@ -232,8 +232,8 @@ internal class AdBlockRuleSet private constructor(
         var end = 0
         while (end < host.length) {
             val suffix = host.substring(end)
-            val rules = index[suffix] ?: continue
-            if (rules.any { it.matches(url, host, documentHost, resourceType, thirdParty) }) return true
+            val rules = index[suffix]
+            if (rules != null && rules.any { it.matches(url, host, documentHost, resourceType, thirdParty) }) return true
             val dot = host.indexOf('.', end)
             if (dot < 0) break
             end = dot + 1

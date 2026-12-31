@@ -1357,10 +1357,6 @@ class BrowserController(
     }
 
     fun addCurrentPageToHomeScreen() {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) {
-            toastText = "Home screen shortcuts require Android 8 or newer"
-            return
-        }
         val tab = activeTab ?: return
         if (!isHttpOrHttpsUrl(tab.url)) {
             toastText = "Only web pages can be added to the Home screen"
@@ -3031,7 +3027,7 @@ class BrowserController(
     }
 
     fun enterPictureInPictureIfPlaying() {
-        if (!isFullscreenVideo || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        if (!isFullscreenVideo) return
         runCatching {
             val builder = android.app.PictureInPictureParams.Builder()
                 .setAspectRatio(android.util.Rational(16, 9))
@@ -3509,6 +3505,7 @@ class BrowserController(
         }
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     fun obtainWebView(tabId: String): WebView {
         webViews[tabId]?.let { return it }
         val tab = tabs.firstOrNull { it.id == tabId } ?: error("Tab no longer exists")

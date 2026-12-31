@@ -531,7 +531,7 @@ internal fun Modifier.milaButtonAction(
 }
 
 @Composable
-internal fun milaPressModifier(
+internal fun Modifier.milaPressModifier(
     interactionSource: MutableInteractionSource,
     enabled: Boolean = true
 ): Modifier {
@@ -542,7 +542,7 @@ internal fun milaPressModifier(
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 1100f),
         label = "Mila press scale"
     )
-    return Modifier.graphicsLayer {
+    return this.graphicsLayer {
         scaleX = pressScale
         scaleY = pressScale
     }

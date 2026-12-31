@@ -44,6 +44,7 @@ internal fun milaPullRefreshIndicatorSyncFraction(isRefreshing: Boolean, pullInd
  * moves; this host arbitrates top-edge touchscreen overscroll and forwards
  * normalized drag progress to the Compose Material 3 Expressive indicator.
  */
+@android.annotation.SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class MilaPullRefreshLayout(
     context: Context,
     private val canChildScrollUp: () -> Boolean,

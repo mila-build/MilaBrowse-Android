@@ -119,7 +119,6 @@ internal object DownloadExecutionCoordinator {
     }
 
     internal fun ensureNotificationChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(NOTIFICATION_CHANNEL_ID) == null) {
             manager.createNotificationChannel(
@@ -530,11 +529,7 @@ class ProfileDownloadForegroundService : Service() {
             if (profileId.isBlank() || profileId == "private") return
             val intent = Intent(context, ProfileDownloadForegroundService::class.java)
                 .putExtra(EXTRA_PROFILE_ID, profileId)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            context.startForegroundService(intent)
         }
 
         fun stopProfile(context: Context, profileId: String) {
