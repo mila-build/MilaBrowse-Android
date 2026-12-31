@@ -53,6 +53,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -179,12 +180,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -197,7 +197,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -396,6 +395,64 @@ private fun Icon(
         contentDescription = contentDescription,
         tint = tint,
         modifier = modifier
+    )
+}
+
+@Composable
+private fun IconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    androidx.compose.material3.IconButton(
+        onClick = onClick,
+        modifier = modifier.then(milaPressModifier(interactionSource, enabled)),
+        enabled = enabled,
+        interactionSource = interactionSource,
+        content = content
+    )
+}
+
+@Composable
+private fun TextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues =
+        ButtonDefaults.TextButtonContentPadding,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        modifier = modifier.then(milaPressModifier(interactionSource, enabled)),
+        enabled = enabled,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        content = content
+    )
+}
+
+@Composable
+private fun FilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    androidx.compose.material3.FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        modifier = modifier.then(milaPressModifier(interactionSource, enabled)),
+        enabled = enabled,
+        leadingIcon = leadingIcon,
+        interactionSource = interactionSource
     )
 }
 
@@ -623,6 +680,9 @@ private fun MilaDropdownMenu(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
+            shape = milaCorner(MilaTokens.Space.dp16),
+            containerColor = menuScheme.surface,
+            shadowElevation = MilaTokens.Layout.Dialog.elevation,
             content = content
         )
     }
@@ -3324,18 +3384,28 @@ private fun SettingsCategoryAccordion(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val shape = milaCorner(MilaTokens.Layout.Settings.categoryCornerRadius)
+    val animationsEnabled = LocalMilaAnimationsEnabled.current
+    val motion = if (animationsEnabled) MilaTokens.Motion.transition else MilaTokens.Motion.none
+    val containerColor by animateColorAsState(
+        targetValue = if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.14f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.16f),
+        animationSpec = tween(motion, easing = FastOutSlowInEasing),
+        label = "Settings category fill"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (expanded) accent.copy(alpha = 0.38f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+        animationSpec = tween(motion, easing = FastOutSlowInEasing),
+        label = "Settings category border"
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(
-                if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.14f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.16f)
-            )
+            .background(containerColor)
             .border(
                 if (expanded) MilaTokens.Space.dp1 else MilaTokens.Space.dp0_7,
-                if (expanded) accent.copy(alpha = 0.38f)
-                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                borderColor,
                 shape
             )
     ) {
@@ -3353,7 +3423,7 @@ private fun SettingsCategoryAccordion(
             horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Settings.categoryHeaderGap)
         ) {
             MilaIconOrb(icon, tint = accent, size = MilaTokens.Layout.Settings.categoryIconSize, iconSize = MilaTokens.Layout.Settings.categoryIconGlyphSize)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp2)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp3)) {
                 Text(title, fontSize = MilaTokens.Type.bodySmall, lineHeight = MilaTokens.Type.bodyLarge, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface)
                 Text(summary, fontSize = MilaTokens.Type.caption, lineHeight = MilaTokens.Type.bodySmall,
@@ -3371,11 +3441,11 @@ private fun SettingsCategoryAccordion(
                     dampingRatio = 0.92f,
                     stiffness = MilaTokens.Motion.springStiffness
                 )
-            ) + fadeIn(tween(durationMillis = 220, easing = FastOutSlowInEasing)),
+            ) + fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)),
             exit = shrinkVertically(
                 shrinkTowards = Alignment.Top,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(durationMillis = 180, easing = FastOutSlowInEasing))
+                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(

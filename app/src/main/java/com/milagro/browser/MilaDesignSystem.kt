@@ -161,7 +161,7 @@ internal object MilaTokens {
     }
     object Settings {
         val screenInset = MilaTokens.Space.dp18
-        val sectionGap = MilaTokens.Space.dp10
+        val sectionGap = MilaTokens.Space.dp12
         val controlMinHeight = MilaTokens.Space.dp48
         val controlComfortableMinHeight = MilaTokens.Space.dp52
         val controlSpaciousMinHeight = MilaTokens.Space.dp60
@@ -190,15 +190,15 @@ internal object MilaTokens {
         val choiceActionHorizontalPadding = MilaTokens.Space.dp5
         val choiceContentGap = MilaTokens.Space.dp8
         val categoryCornerRadius = MilaTokens.Space.dp18
-        val categoryMinHeight = MilaTokens.Space.dp60
+        val categoryMinHeight = MilaTokens.Space.dp68
         val categoryHeaderHorizontalPadding = MilaTokens.Space.dp14
-        val categoryHeaderVerticalPadding = MilaTokens.Space.dp8
+        val categoryHeaderVerticalPadding = MilaTokens.Space.dp11
         val categoryHeaderGap = MilaTokens.Space.dp12
-        val categoryIconSize = MilaTokens.Space.dp32
+        val categoryIconSize = MilaTokens.Space.dp34
         val categoryIconGlyphSize = MilaTokens.Space.dp17
         val categoryContentHorizontalInset = MilaTokens.Space.dp12
         val categoryContentTopInset = MilaTokens.Space.dp10
-        val categoryContentBottomInset = MilaTokens.Space.dp12
+        val categoryContentBottomInset = MilaTokens.Space.dp14
         val categoryContentGap = MilaTokens.Space.dp9
         val sectionTitleTopCompact = MilaTokens.Space.dp11
         val sectionTitleTop = MilaTokens.Space.dp15
@@ -294,6 +294,7 @@ internal object MilaTokens {
     val dp56 = 56.dp
     val dp60 = 60.dp
     val dp64 = 64.dp
+    val dp68 = 68.dp
     val dp80 = 80.dp
     val dp82 = 82.dp
     val dp92 = 92.dp
@@ -527,6 +528,24 @@ internal fun Modifier.milaButtonAction(
             onClickLabel = label,
             onClick = onClick
         )
+}
+
+@Composable
+internal fun milaPressModifier(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val animationsEnabled = LocalMilaAnimationsEnabled.current
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && enabled && animationsEnabled) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 1100f),
+        label = "Mila press scale"
+    )
+    return Modifier.graphicsLayer {
+        scaleX = pressScale
+        scaleY = pressScale
+    }
 }
 
 @Composable
