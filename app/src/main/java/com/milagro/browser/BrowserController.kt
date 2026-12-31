@@ -7382,6 +7382,7 @@ class BrowserController(
         persistSetting("accentStrength", normalized)
         val resolved = currentWebSurfaceColor()
         if (webSurfaceColor != resolved) setWebSurfaceColor(resolved)
+        toastText = "Accent strength: $normalized"
     }
     fun setPalette(value: Int) {
         paletteIndex = value.coerceIn(0, milaPalettes.lastIndex)
