@@ -673,12 +673,17 @@ internal class AdBlockRuleSet private constructor(
             return runs.maxByOrNull { it.length }?.take(3)?.lowercase(Locale.ROOT).orEmpty()
         }
 
+        private val registrableDomainCache = ConcurrentHashMap<String, String>()
         private fun registrableDomain(host: String): String {
+            registrableDomainCache[host]?.let { return it }
             val labels = host.split('.').filter { it.isNotBlank() }
-            if (labels.size <= 2) return host
-            val suffix = labels.takeLast(2).joinToString(".")
-            val labelCount = if (suffix in MULTI_LABEL_SUFFIXES) 3 else 2
-            return labels.takeLast(labelCount.coerceAtMost(labels.size)).joinToString(".")
+            val result = if (labels.size <= 2) host else {
+                val suffix = labels.takeLast(2).joinToString(".")
+                val labelCount = if (suffix in MULTI_LABEL_SUFFIXES) 3 else 2
+                labels.takeLast(labelCount.coerceAtMost(labels.size)).joinToString(".")
+            }
+            if (registrableDomainCache.size < 4096) registrableDomainCache.putIfAbsent(host, result)
+            return result
         }
 
         private fun hostMatches(host: String, suffix: String): Boolean =
