@@ -264,9 +264,9 @@ class BrowserSettingsTest {
     @Test
     fun accentStrengthLevelsAreOrderedAndHaveDistinctSoftening() {
         assertEquals(listOf("Subtle", "Soft", "Medium", "Strong"), accentStrengthOptions)
-        assertEquals(0.32f, accentStrengthSoftening("Subtle"), 0f)
-        assertEquals(0.22f, accentStrengthSoftening("Soft"), 0f)
-        assertEquals(0.10f, accentStrengthSoftening("Medium"), 0f)
+        assertEquals(0.40f, accentStrengthSoftening("Subtle"), 0f)
+        assertEquals(0.25f, accentStrengthSoftening("Soft"), 0f)
+        assertEquals(0.12f, accentStrengthSoftening("Medium"), 0f)
         assertEquals(0f, accentStrengthSoftening("Strong"), 0f)
         assertEquals(0f, accentStrengthSoftening("unknown"), 0f)
     }
@@ -276,9 +276,9 @@ class BrowserSettingsTest {
         val baseAccent = 0xFF4285F4.toInt()
 
         assertEquals(baseAccent, accentColorForStrength(baseAccent, "Strong"))
-        assertEquals(0xFF5591F5.toInt(), accentColorForStrength(baseAccent, "Medium"))
-        assertEquals(0xFF6CA0F6.toInt(), accentColorForStrength(baseAccent, "Soft"))
-        assertEquals(0xFF7EACF8.toInt(), accentColorForStrength(baseAccent, "Subtle"))
+        assertEquals(0xFF5994F5.toInt(), accentColorForStrength(baseAccent, "Medium"))
+        assertEquals(0xFF71A4F7.toInt(), accentColorForStrength(baseAccent, "Soft"))
+        assertEquals(0xFF8EB6F8.toInt(), accentColorForStrength(baseAccent, "Subtle"))
         assertEquals(baseAccent, accentColorForStrength(baseAccent, "unknown"))
     }
 

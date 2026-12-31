@@ -1016,15 +1016,15 @@ internal fun matchingSettingsCategories(
 }
 
 internal fun accentStrengthSoftening(value: String): Float = when (value) {
-    "Subtle" -> 0.32f
-    "Soft" -> 0.22f
-    "Medium" -> 0.10f
+    "Subtle" -> 0.40f
+    "Soft" -> 0.25f
+    "Medium" -> 0.12f
     else -> 0f
 }
 
 /** Applies the selected accent strength to a stored ARGB color without mutating the stored color. */
 internal fun accentColorForStrength(color: Int, strength: String): Int {
-    val blend = accentStrengthSoftening(strength).coerceIn(0f, 0.35f)
+    val blend = accentStrengthSoftening(strength).coerceIn(0f, 0.50f)
     if (blend == 0f) return color
 
     val alpha = (color ushr 24) and 0xFF

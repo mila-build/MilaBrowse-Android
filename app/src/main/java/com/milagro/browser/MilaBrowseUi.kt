@@ -76,6 +76,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1150,6 +1151,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
             ModalBottomSheet(
                 onDismissRequest = {
+                    // Tools sheets (and the profile editor) are dismissed only via
+                    // their in-app back arrow, not by tapping the scrim.
+                    if (controller.sheet == MilaSheet.PROFILE_TOOLS ||
+                        controller.sheet == MilaSheet.TABS_TOOLS ||
+                        controller.sheet == MilaSheet.BROWSER_MENU ||
+                        controller.sheet == MilaSheet.PROFILE_EDITOR
+                    ) return@ModalBottomSheet
                     if (suppressToolsSheetReturn) {
                         controller.sheet = MilaSheet.NONE
                     } else when (controller.sheet) {
@@ -1165,6 +1173,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     }
                 },
                 sheetState = sheetState,
+                contentWindowInsets = { WindowInsets.navigationBars },
                 containerColor = overlayScheme.surface,
                 contentColor = overlayScheme.onSurface,
                 dragHandle = {
@@ -3059,6 +3068,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
     Column(
         Modifier
             .fillMaxWidth()
+            .imePadding()
             .heightIn(max = MilaTokens.Layout.Profile.editorMaxHeight)
             .padding(horizontal = MilaTokens.Layout.Profile.editorInset)
             .padding(bottom = MilaTokens.Layout.Profile.editorBottomInset),
