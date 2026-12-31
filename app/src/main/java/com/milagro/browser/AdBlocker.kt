@@ -253,7 +253,7 @@ internal class AdBlockRuleSet private constructor(
     ): Boolean {
         if (url.length < 3 || index.isEmpty()) return false
         val normalized = url.lowercase(Locale.ROOT)
-        val seen = HashSet<Int>()
+        var seen: HashSet<Int>? = null
         val lastOffset = normalized.length - 3
         for (offset in 0..lastOffset) {
             val key = (normalized[offset].code shl 16) or
@@ -264,8 +264,9 @@ internal class AdBlockRuleSet private constructor(
                 val rule = candidates[0]
                 if (rule.matches(url, host, documentHost, resourceType, thirdParty)) return true
             } else {
+                val seenSet = seen ?: HashSet<Int>().also { seen = it }
                 for (rule in candidates) {
-                    if (seen.add(rule.id) && rule.matches(url, host, documentHost, resourceType, thirdParty)) {
+                    if (seenSet.add(rule.id) && rule.matches(url, host, documentHost, resourceType, thirdParty)) {
                         return true
                     }
                 }
