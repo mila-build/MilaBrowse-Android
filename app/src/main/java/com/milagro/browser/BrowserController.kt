@@ -3230,7 +3230,8 @@ class BrowserController(
             view.isFocusableInTouchMode = false
             view.isClickable = false
             view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            pauseWebViewRenderer(selectedId, view)
+            pausedWebViewIds.remove(selectedId)
+            runCatching { view.onResume() }
         }
         boundWebViewHost = null
         lastBoundSelectedTabId = ""
@@ -3291,7 +3292,11 @@ class BrowserController(
             view.isFocusableInTouchMode = false
             view.isClickable = false
             view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            pauseWebViewRenderer(tabId, view)
+            // Keep inactive tabs running in the background (not paused) so they
+            // can finish loading and stay live. Resume any paused renderer and
+            // do not pause it again; WebView applies its own background throttling.
+            pausedWebViewIds.remove(tabId)
+            runCatching { view.onResume() }
         }
 
         if (hostChanged) {
