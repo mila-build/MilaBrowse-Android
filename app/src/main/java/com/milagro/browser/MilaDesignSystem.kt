@@ -578,17 +578,17 @@ internal fun MilaIconOrb(
     val fill = if (isOrb) {
         Brush.radialGradient(
             listOf(
-                tint.copy(alpha = 0.34f),
-                tint.copy(alpha = 0.18f),
-                tint.copy(alpha = 0.07f)
+                tint.copy(alpha = 0.22f),
+                tint.copy(alpha = 0.12f),
+                tint.copy(alpha = 0.04f)
             )
         )
     } else {
         Brush.radialGradient(
             listOf(
-                tint.copy(alpha = 0.18f),
-                tint.copy(alpha = 0.09f),
-                tint.copy(alpha = 0.035f)
+                tint.copy(alpha = 0.12f),
+                tint.copy(alpha = 0.06f),
+                tint.copy(alpha = 0.02f)
             )
         )
     }
@@ -597,25 +597,25 @@ internal fun MilaIconOrb(
             MilaTokens.Orb.borderWidth,
             Brush.sweepGradient(
                 listOf(
-                    tint.copy(alpha = 0.92f),
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-                    tint.copy(alpha = 0.50f),
-                    tint.copy(alpha = 0.92f)
+                    tint.copy(alpha = 0.55f),
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    tint.copy(alpha = 0.30f),
+                    tint.copy(alpha = 0.55f)
                 )
             )
         )
     } else {
-        BorderStroke(MilaTokens.Space.dp0_7, tint.copy(alpha = 0.42f))
+        BorderStroke(MilaTokens.Space.dp0_7, tint.copy(alpha = 0.28f))
     }
     Box(
         modifier = modifier
             .size(size)
             .shadow(
-                elevation = if (isOrb) MilaTokens.Space.dp2 else MilaTokens.Space.dp0,
+                elevation = if (isOrb) MilaTokens.Space.dp1 else MilaTokens.Space.dp0,
                 shape = CircleShape,
                 clip = false,
-                ambientColor = tint.copy(alpha = 0.70f),
-                spotColor = tint.copy(alpha = 0.70f)
+                ambientColor = tint.copy(alpha = 0.30f),
+                spotColor = tint.copy(alpha = 0.30f)
             )
             .clip(CircleShape)
             .background(fill)
@@ -624,8 +624,8 @@ internal fun MilaIconOrb(
     ) {
         if (isOrb) {
             Box(
-                Modifier.align(Alignment.TopStart).padding(size * 0.16f).size(size * 0.21f)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.58f), CircleShape)
+                Modifier.align(Alignment.TopStart).padding(size * 0.18f).size(size * 0.24f)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.40f), CircleShape)
             )
         }
         MaterialIcon(
