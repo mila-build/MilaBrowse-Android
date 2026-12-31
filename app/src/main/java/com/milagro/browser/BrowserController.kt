@@ -3351,6 +3351,12 @@ class BrowserController(
                     existing.sendAccessibilityEvent(
                         android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                     )
+                    if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                        Log.d(
+                            "MilaBrowseWebView",
+                            "TAB_REACTIVATED_VISUAL_STATE_READY tab=${tab.id} url=${existing.url} attached=${existing.isAttachedToWindow} shown=${existing.isShown} size=${existing.width}x${existing.height}"
+                        )
+                    }
                     if (
                         showTabPreviews && !privateMode && sheet == MilaSheet.NONE &&
                         activityResumed && existing.isAttachedToWindow &&
