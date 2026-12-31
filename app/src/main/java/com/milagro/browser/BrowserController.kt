@@ -3090,9 +3090,12 @@ class BrowserController(
             hideFullscreenVideo()
             return true
         }
+        if (sitePermissionDeniesOnSystemBack(sheet)) {
+            denySitePermission()
+            return true
+        }
         when (sheet) {
             MilaSheet.PAGE_CONTEXT_MENU -> { dismissPageContextMenu(); return true }
-            MilaSheet.SITE_PERMISSION -> { denySitePermission(); return true }
             MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
             MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU -> {
                 sheet = toolsExitDestination(sheet)

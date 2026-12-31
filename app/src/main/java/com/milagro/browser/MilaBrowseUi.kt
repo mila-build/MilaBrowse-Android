@@ -1927,6 +1927,8 @@ private fun AddressToolbar(
         if (!editingAddress && !addressEditRequestPending) {
             addressEditRequestPending = true
             addressInput.setText(tab.url.takeUnless { it == "about:blank" }.orEmpty())
+            addressInput.setSelection(addressInput.text.length)
+            if (addressInput.isAttachedToWindow) addressInput.requestFocus()
             onEditingAddressChange(true)
         }
     }
@@ -7658,6 +7660,11 @@ private fun SharedSheetContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
+    // System Back on the site-permission sheet denies the pending request.
+    // Scrim taps are ignored (onDismissRequest is empty) so only Back denies.
+    BackHandler(enabled = controller.sheet == MilaSheet.SITE_PERMISSION) {
+        controller.denySitePermission()
+    }
     val animationsEnabled = LocalMilaAnimationsEnabled.current
     AnimatedContent(
         targetState = controller.sheet,

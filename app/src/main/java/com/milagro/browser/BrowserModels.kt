@@ -857,6 +857,10 @@ internal fun toolsExitDestination(sheet: MilaSheet): MilaSheet = when (sheet) {
     else -> MilaSheet.NONE
 }
 
+/** System Back on the site-permission sheet denies the pending request. */
+internal fun sitePermissionDeniesOnSystemBack(sheet: MilaSheet): Boolean =
+    sheet == MilaSheet.SITE_PERMISSION
+
 internal fun shouldAllowPopupWindows(popupsEnabled: Boolean): Boolean = popupsEnabled
 
 /** User-clicked target=_blank links are tabs; only unsolicited windows obey the popup setting. */

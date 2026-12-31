@@ -455,6 +455,34 @@ class BrowserBacklogModelTest {
     }
 
     @Test
+    fun localOmniboxSuggestionsHandlesBlankAndShortQueries() {
+        val bookmarks = listOf(MilaBookmark("b1", "p", "Example", "https://example.com", "General"))
+        val tabs = listOf(BrowserTab("t1", "p", "p", title = "Example", url = "https://example.com"))
+        assertTrue(localOmniboxSuggestions("", emptyList(), bookmarks, tabs).isEmpty())
+        assertTrue(localOmniboxSuggestions(" ", emptyList(), bookmarks, tabs).isEmpty())
+        assertTrue(localOmniboxSuggestions("a", emptyList(), bookmarks, tabs).isEmpty())
+    }
+
+    @Test
+    fun localOmniboxSuggestionsRespectsLimitAndHistoryRecency() {
+        val history = listOf(
+            MilaHistoryItem("h2", "p", "New page", "https://new.example", 2L),
+            MilaHistoryItem("h1", "p", "Old page", "https://old.example", 1L)
+        )
+        // history is stored most-recent-first; the first entry wins at equal score.
+        val results = localOmniboxSuggestions("page", history, emptyList(), emptyList(), limit = 1)
+        assertEquals(1, results.size)
+        assertEquals("New page", results.first().title)
+    }
+
+    @Test
+    fun sitePermissionDeniesOnSystemBackOnlyForPermissionSheet() {
+        assertTrue(sitePermissionDeniesOnSystemBack(MilaSheet.SITE_PERMISSION))
+        assertFalse(sitePermissionDeniesOnSystemBack(MilaSheet.NONE))
+        assertFalse(sitePermissionDeniesOnSystemBack(MilaSheet.PROFILES))
+    }
+
+    @Test
     fun offlinePageMetadataContainsOnlyProfileOwnedLocalFilePath() {
         val page = MilaOfflinePage(
             id = "offline-1",
