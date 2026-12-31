@@ -43,12 +43,12 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk release-validation/app-debug.apk
           unzip -t release-validation/app-debug.apk > release-validation/debug-apk-zip-test.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-validation/app-debug.apk > release-validation/debug-apk-badging.txt
-          grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" release-validation/debug-apk-badging.txt
+          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" release-validation/debug-apk-badging.txt
 
       - name: Upload validated debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-release-validation-debug
+          name: MilaBrowse-v0.52.0-release-validation-debug
           path: release-validation/
           if-no-files-found: error
           retention-days: 7
@@ -69,7 +69,7 @@ jobs:
       - name: Download validated debug APK
         uses: actions/download-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-release-validation-debug
+          name: MilaBrowse-v0.52.0-release-validation-debug
           path: emulator-input
 
       - name: Enable KVM access
@@ -99,7 +99,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-release-API${{ matrix.api }}-evidence
+          name: MilaBrowse-v0.52.0-release-API${{ matrix.api }}-evidence
           path: rebuild-evidence/
           if-no-files-found: warn
           retention-days: 30
@@ -154,22 +154,22 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace :app:assembleRelease
           mkdir -p release-output
-          cp app/build/outputs/apk/release/app-release.apk release-output/MilaBrowse-v0.43.0-release-signed.apk
-          unzip -t release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_ZIP_TEST.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_BADGING.txt
-          grep -q "package: name='com.milagro.browser' versionCode='45' versionName='0.43.0'" release-output/APK_BADGING.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/APK_SIGNATURE.txt
-          keytool -exportcert -rfc -keystore "$MILA_RELEASE_KEYSTORE_FILE" -storepass "$MILA_RELEASE_KEYSTORE_PASSWORD" -alias "$MILA_RELEASE_KEY_ALIAS" -file release-output/MilaBrowse-v0.43.0-signing-certificate.pem
-          sha256sum release-output/MilaBrowse-v0.43.0-release-signed.apk > release-output/SHA256SUMS.txt
+          cp app/build/outputs/apk/release/app-release.apk release-output/MilaBrowse-v0.52.0-release-signed.apk
+          unzip -t release-output/MilaBrowse-v0.52.0-release-signed.apk > release-output/APK_ZIP_TEST.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-output/MilaBrowse-v0.52.0-release-signed.apk > release-output/APK_BADGING.txt
+          grep -q "package: name='com.milagro.browser' versionCode='54' versionName='0.52.0'" release-output/APK_BADGING.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs release-output/MilaBrowse-v0.52.0-release-signed.apk > release-output/APK_SIGNATURE.txt
+          keytool -exportcert -rfc -keystore "$MILA_RELEASE_KEYSTORE_FILE" -storepass "$MILA_RELEASE_KEYSTORE_PASSWORD" -alias "$MILA_RELEASE_KEY_ALIAS" -file release-output/MilaBrowse-v0.52.0-signing-certificate.pem
+          sha256sum release-output/MilaBrowse-v0.52.0-release-signed.apk > release-output/SHA256SUMS.txt
           {
-            echo "# Mila Browse v0.43.0 signed release"
+            echo "# Mila Browse v0.52.0 signed release"
             echo
             echo "- Package: com.milagro.browser"
-            echo "- Version: 0.43.0 (versionCode 45)"
+            echo "- Version: 0.52.0 (versionCode 54)"
             echo "- Build, lint and unit tests: passed"
             echo "- Android API 29 and API 35 smoke tests: passed"
             echo "- APK signature verification: passed"
-            echo "- APK bytes: $(stat -c '%s' release-output/MilaBrowse-v0.43.0-release-signed.apk)"
+            echo "- APK bytes: $(stat -c '%s' release-output/MilaBrowse-v0.52.0-release-signed.apk)"
             cat release-output/SHA256SUMS.txt
             echo
             echo "The APK uses a new signing certificate. It cannot update an installation signed with the previous, unavailable certificate."
@@ -181,26 +181,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v0.43.0"
+          TAG="v0.52.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" \
-              release-output/MilaBrowse-v0.43.0-release-signed.apk \
+              release-output/MilaBrowse-v0.52.0-release-signed.apk \
               release-output/SHA256SUMS.txt \
-              release-output/MilaBrowse-v0.43.0-signing-certificate.pem \
+              release-output/MilaBrowse-v0.52.0-signing-certificate.pem \
               --clobber
           else
             gh release create "$TAG" \
-              release-output/MilaBrowse-v0.43.0-release-signed.apk#MilaBrowse-v0.43.0-release-signed.apk \
+              release-output/MilaBrowse-v0.52.0-release-signed.apk#MilaBrowse-v0.52.0-release-signed.apk \
               release-output/SHA256SUMS.txt \
-              release-output/MilaBrowse-v0.43.0-signing-certificate.pem \
-              --title "Mila Browse v0.43.0" \
+              release-output/MilaBrowse-v0.52.0-signing-certificate.pem \
+              --title "Mila Browse v0.52.0" \
               --notes-file release-output/RELEASE_REPORT.md
           fi
 
       - name: Back up encrypted signing keystore for owner
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-signing-keystore-backup
+          name: MilaBrowse-v0.52.0-signing-keystore-backup
           path: ${{ env.MILA_RELEASE_KEYSTORE_FILE }}
           if-no-files-found: error
           retention-days: 90
@@ -208,7 +208,7 @@ jobs:
       - name: Upload release verification report
         uses: actions/upload-artifact@v7
         with:
-          name: MilaBrowse-v0.43.0-release-evidence
+          name: MilaBrowse-v0.52.0-release-evidence
           path: release-output/
           if-no-files-found: error
           retention-days: 90
