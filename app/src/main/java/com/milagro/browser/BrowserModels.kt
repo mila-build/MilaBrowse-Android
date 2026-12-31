@@ -787,7 +787,7 @@ internal fun localOmniboxSuggestions(
     if (needle.length < 2 || limit <= 0) return emptyList()
     data class Candidate(val suggestion: MilaOmniboxSuggestion, val score: Int, val recency: Long)
     val candidates = buildList {
-        history.forEachIndexed { index, item ->
+        history.take(500).forEachIndexed { index, item ->
             if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
                 val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
                     (if (item.url.startsWith(needle, true)) 80 else 0) + 20
