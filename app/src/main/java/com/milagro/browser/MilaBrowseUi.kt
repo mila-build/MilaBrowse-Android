@@ -3069,7 +3069,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .then(if (LocalMilaAnimationsEnabled.current) Modifier.animateContentSize(
-                    animationSpec = spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness)
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 280f)
                 ) else Modifier)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.editorSectionGap)
@@ -7674,13 +7674,13 @@ private fun SharedSheetContent(
                 (
                     (
                         slideInVertically(
-                            animationSpec = spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness),
+                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 320f),
                             initialOffsetY = { height -> height / 9 }
                         ) + fadeIn(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
                             scaleIn(
                                 animationSpec = spring(
-                                    dampingRatio = 0.9f,
-                                    stiffness = MilaTokens.Motion.springStiffness
+                                    dampingRatio = 0.88f,
+                                    stiffness = 320f
                                 ),
                                 initialScale = 0.97f
                             )
