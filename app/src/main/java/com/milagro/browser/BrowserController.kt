@@ -2811,9 +2811,9 @@ class BrowserController(
                     ?: WebView(activity).also { temporaryView = it }
                 view.clearCache(true)
                 performImportantHapticFeedback()
-                toastText = "WebView cache cleared for all profiles"
+                toastText = "WebView HTTP cache cleared for all profiles"
             } catch (_: Throwable) {
-                toastText = "WebView cache could not be cleared"
+                toastText = "WebView HTTP cache could not be cleared"
             } finally {
                 runCatching { temporaryView?.destroy() }
                 webViewCacheClearInProgress = false
