@@ -10,6 +10,7 @@ import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -22,6 +23,13 @@ import android.os.Looper
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.milagro.browser.browser.BrowserActivity
+import com.milagro.browser.download.AdvancedDownloadManager
+import com.milagro.browser.download.DownloadRecord
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -127,7 +135,66 @@ internal object DownloadExecutionCoordinator {
         }
     }
 
-    internal fun notification(context: Context, profileNames: List<String>): Notification {
+    internal const val ACTION_PAUSE = "com.milagro.browser.download.action.PAUSE"
+    internal const val ACTION_RESUME = "com.milagro.browser.download.action.RESUME"
+    internal const val ACTION_CANCEL = "com.milagro.browser.download.action.CANCEL"
+    internal const val EXTRA_DOWNLOAD_ID = "mila.download.id"
+    internal const val ALL_TRANSFERS = -1
+    private val ACTIVE_STATUSES = setOf("Queued", "Downloading")
+
+    private fun statusLine(record: DownloadRecord): String {
+        val percent = record.progressPercent
+        val base = when (record.status) {
+            "Downloading" -> "Downloading"
+            "Queued" -> "Queued"
+            "Paused" -> "Paused"
+            else -> record.status
+        }
+        if (percent == null) return base
+        val speed = record.speedBytesPerSecond.takeIf { it > 0L && record.status == "Downloading" }
+            ?.let { " · " + formatNotificationBytes(it) + "/s" }
+            .orEmpty()
+        return "$base · $percent%$speed"
+    }
+
+    private fun formatNotificationBytes(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        val units = listOf("KB", "MB", "GB")
+        var amount = bytes.toDouble()
+        var index = -1
+        do {
+            amount /= 1024.0
+            index++
+        } while (amount >= 1024.0 && index < units.lastIndex)
+        return String.format(Locale.ROOT, "%.1f %s", amount, units[index])
+    }
+
+    private fun actionPendingIntent(
+        context: Context,
+        profileId: String?,
+        downloadId: Int,
+        action: String
+    ): PendingIntent {
+        val intent = Intent(context, DownloadNotificationActionReceiver::class.java)
+            .setAction(action)
+            .putExtra(EXTRA_PROFILE_ID, profileId.orEmpty())
+            .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
+        val requestCode = (profileId.orEmpty().hashCode() * 31) +
+            action.hashCode() + downloadId
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    internal fun notification(
+        context: Context,
+        profileNames: List<String>,
+        records: List<DownloadRecord> = emptyList(),
+        profileId: String? = null
+    ): Notification {
         val openIntent = Intent(context, BrowserActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pendingIntent = PendingIntent.getActivity(
@@ -136,21 +203,97 @@ internal object DownloadExecutionCoordinator {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val label = when (profileNames.size) {
+        val activeRecords = records.filter { it.status in ACTIVE_STATUSES }
+        val pausedRecords = records.filter { it.status == "Paused" }
+        val first = activeRecords.firstOrNull() ?: pausedRecords.firstOrNull()
+        val fallbackLabel = when (profileNames.size) {
             0 -> "Browser downloads"
             1 -> "Downloads · ${profileNames.first()}"
             else -> "${profileNames.size} profile download queues"
         }
+        val title = when {
+            first == null -> "Mila Browse"
+            records.size == 1 -> first.title.ifBlank { "Download" }
+            activeRecords.isNotEmpty() ->
+                "Downloading ${activeRecords.size} ${if (activeRecords.size == 1) "file" else "files"}"
+            else -> "${pausedRecords.size} paused ${if (pausedRecords.size == 1) "download" else "downloads"}"
+        }
+        val text = when {
+            first == null -> fallbackLabel
+            records.size == 1 -> statusLine(first)
+            else -> first.title.ifBlank { "Download" } + " · +${records.size - 1} more"
+        }
         val builder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Mila Browse")
-            .setContentText(label)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true)
+            .setOngoing(activeRecords.isNotEmpty())
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
+        if (first != null) {
+            val percent = first.progressPercent
+            when {
+                first.status == "Downloading" && percent != null ->
+                    builder.setProgress(100, percent, false)
+                first.status == "Downloading" -> builder.setProgress(0, 0, true)
+                percent != null -> builder.setProgress(100, percent, false)
+                else -> Unit
+            }
+            val targetId = if (records.size == 1) first.id.toInt() else ALL_TRANSFERS
+            if (activeRecords.isNotEmpty()) {
+                builder.addAction(
+                    android.R.drawable.ic_media_pause,
+                    "Pause",
+                    actionPendingIntent(context, profileId, targetId, ACTION_PAUSE)
+                )
+            } else {
+                builder.addAction(
+                    android.R.drawable.ic_media_play,
+                    "Resume",
+                    actionPendingIntent(context, profileId, targetId, ACTION_RESUME)
+                )
+            }
+            builder.addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Cancel",
+                actionPendingIntent(context, profileId, targetId, ACTION_CANCEL)
+            )
+        }
         return builder.build()
+    }
+}
+
+/** Handles Pause, Resume and Cancel from Mila's download notification. */
+class DownloadNotificationActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val profileId = intent.getStringExtra(DownloadExecutionCoordinator.EXTRA_PROFILE_ID)
+            ?.takeIf { it.isNotBlank() && it != "private" } ?: return
+        val downloadId = intent.getIntExtra(DownloadExecutionCoordinator.EXTRA_DOWNLOAD_ID, 0)
+        val action = intent.action ?: return
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val engine = AdvancedDownloadManager.obtainForBackground(context, profileId)
+                when (action) {
+                    DownloadExecutionCoordinator.ACTION_PAUSE ->
+                        if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) engine.pauseAll()
+                        else engine.pause(downloadId)
+                    DownloadExecutionCoordinator.ACTION_RESUME ->
+                        if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) engine.resumeAll()
+                        else engine.resume(downloadId)
+                    DownloadExecutionCoordinator.ACTION_CANCEL ->
+                        if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) engine.cancelAll()
+                        else engine.cancel(downloadId)
+                }
+            } catch (_: Throwable) {
+                // The queue can disappear if the profile was deleted meanwhile.
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 }
 
@@ -189,14 +332,25 @@ class ProfileDownloadUidtJobService : JobService() {
         lateinit var poll: Runnable
         poll = Runnable {
             if (engines[params.jobId] !== engine) return@Runnable
-            engine.activeTransferIds { activeIds ->
-                if (engines[params.jobId] !== engine) return@activeTransferIds
-                if (activeIds.isEmpty()) {
+            engine.pendingTransferRecords { records ->
+                if (engines[params.jobId] !== engine) return@pendingTransferRecords
+                if (records.isEmpty()) {
                     DownloadExecutionCoordinator.clearPausedTransfers(this, profileId)
                     runs.remove(params.jobId)
                     engines.remove(params.jobId)
                     jobFinished(params, false)
                 } else {
+                    setNotification(
+                        params,
+                        DownloadExecutionCoordinator.NOTIFICATION_ID_BASE + params.jobId,
+                        DownloadExecutionCoordinator.notification(
+                            this,
+                            listOf(profileId),
+                            records,
+                            profileId
+                        ),
+                        JobService.JOB_END_NOTIFICATION_POLICY_DETACH
+                    )
                     handler.postDelayed(poll, POLL_INTERVAL_MS)
                 }
             }
@@ -247,6 +401,7 @@ class ProfileDownloadForegroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val engines = mutableMapOf<String, ProfileDownloadEngine>()
     private val pollers = mutableMapOf<String, Runnable>()
+    private val profileRecords = mutableMapOf<String, List<DownloadRecord>>()
     private var latestStartId = 0
 
     override fun onCreate() {
@@ -280,11 +435,12 @@ class ProfileDownloadForegroundService : Service() {
         lateinit var poll: Runnable
         poll = Runnable {
             if (engines[profileId] !== engine) return@Runnable
-            engine.activeTransferIds { activeIds ->
-                if (engines[profileId] !== engine) return@activeTransferIds
-                if (activeIds.isEmpty()) {
+            engine.pendingTransferRecords { records ->
+                if (engines[profileId] !== engine) return@pendingTransferRecords
+                if (records.isEmpty()) {
                     removeProfile(profileId)
                 } else {
+                    profileRecords[profileId] = records
                     refreshForegroundNotification(currentProfiles())
                     handler.postDelayed(poll, POLL_INTERVAL_MS)
                 }
@@ -297,6 +453,7 @@ class ProfileDownloadForegroundService : Service() {
     private fun removeProfile(profileId: String) {
         pollers.remove(profileId)?.let(handler::removeCallbacks)
         engines.remove(profileId)
+        profileRecords.remove(profileId)
         val remaining = currentProfiles() - profileId
         persistActiveProfiles(remaining)
         refreshForegroundNotification(remaining)
@@ -313,11 +470,11 @@ class ProfileDownloadForegroundService : Service() {
     }
 
     private fun refreshForegroundNotification(profileIds: Set<String>) {
-        val names = profileIds.mapNotNull { id ->
-            val name = engines[id]?.profileId?.takeIf { it.isNotBlank() }
-            name ?: id.takeIf { it.isNotBlank() }
-        }
-        val notification = DownloadExecutionCoordinator.notification(this, names)
+        val records = profileIds.flatMap { id -> profileRecords[id].orEmpty() }
+        val names = if (records.isEmpty()) {
+            profileIds.filter { it.isNotBlank() }
+        } else emptyList()
+        val notification = DownloadExecutionCoordinator.notification(this, names, records)
         val manager = getSystemService(NotificationManager::class.java)
         manager?.notify(LEGACY_NOTIFICATION_ID, notification)
     }
@@ -357,6 +514,7 @@ class ProfileDownloadForegroundService : Service() {
         pollers.values.forEach(handler::removeCallbacks)
         pollers.clear()
         engines.clear()
+        profileRecords.clear()
         super.onDestroy()
     }
 

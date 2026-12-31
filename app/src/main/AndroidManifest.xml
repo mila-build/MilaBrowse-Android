@@ -82,6 +82,9 @@
                 android:resource="@xml/private_download_paths" />
         </provider>
 
+        <receiver
+            android:name=".DownloadNotificationActionReceiver"
+            android:exported="false" />
         <service
             android:name=".ProfileDownloadForegroundService"
             android:exported="false"

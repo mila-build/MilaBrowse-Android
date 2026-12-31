@@ -65,6 +65,16 @@ class AdvancedDownloadManager(
         override fun getFetchInstanceForNamespace(namespace: String): Fetch =
             resolveFetch(namespace)
                 ?: throw IllegalStateException("No active Mila download queue for this profile")
+
+        // Mila posts one clear transfer notification from its execution
+        // coordinator. Fetch must not post a second one with the stored
+        // UUID-prefixed file name.
+        override fun postDownloadUpdate(download: Download): Boolean = true
+        override fun notify(groupId: Int) = Unit
+        override fun cancelNotification(id: Int) = Unit
+        override fun cancelOngoingNotifications() = Unit
+        override fun registerBroadcastReceiver() = Unit
+        override fun unregisterBroadcastReceiver() = Unit
     }
     private lateinit var fetch: Fetch
         private set
@@ -189,6 +199,57 @@ class AdvancedDownloadManager(
     }
 
     private var lastKnownActiveIds: Set<Int> = emptySet()
+
+    /** Active and paused transfers for one profile, shown in the transfer notification. */
+    fun pendingTransferRecords(callback: (List<DownloadRecord>) -> Unit) {
+        fetch.getDownloads { items ->
+            val activeIds = items
+                .filter { it.status == Status.ADDED || it.status == Status.QUEUED || it.status == Status.DOWNLOADING }
+                .map { it.id }
+                .toSet()
+            lastKnownActiveIds = activeIds
+            val mapped = items
+                .filter {
+                    it.status == Status.ADDED || it.status == Status.QUEUED ||
+                        it.status == Status.DOWNLOADING || it.status == Status.PAUSED
+                }
+                .sortedWith(
+                    compareBy<Download>(
+                        { it.status != Status.DOWNLOADING },
+                        { it.status == Status.PAUSED },
+                        { -it.created }
+                    )
+                )
+                .map { it.toMilaDownload(profileId) }
+            mainHandler.post { callback(mapped) }
+        }
+    }
+
+    fun pauseAll() {
+        fetch.getDownloads { items ->
+            items.filter {
+                it.status == Status.ADDED || it.status == Status.QUEUED || it.status == Status.DOWNLOADING
+            }.forEach { fetch.pause(it.id) }
+            scheduleRefresh()
+        }
+    }
+
+    fun resumeAll() {
+        fetch.getDownloads { items ->
+            items.filter { it.status == Status.PAUSED }.forEach { fetch.resume(it.id) }
+            scheduleRefresh()
+        }
+    }
+
+    fun cancelAll() {
+        fetch.getDownloads { items ->
+            items.filter {
+                it.status == Status.ADDED || it.status == Status.QUEUED ||
+                    it.status == Status.DOWNLOADING || it.status == Status.PAUSED
+            }.forEach { fetch.cancel(it.id) }
+            scheduleRefresh()
+        }
+    }
 
     fun activeTransferIds(callback: (Set<Int>) -> Unit) {
         fetch.getDownloads { items ->

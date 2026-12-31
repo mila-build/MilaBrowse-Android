@@ -1,9 +1,14 @@
 package com.milagro.browser
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,9 +24,14 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -86,7 +96,7 @@ internal object MilaTokens {
     val compactGlyph = MilaTokens.Space.dp11
     val standardGlyph = MilaTokens.Space.dp15
     val largeGlyph = MilaTokens.Space.dp18
-    val borderWidth = MilaTokens.Space.dp0_8
+    val borderWidth = MilaTokens.Space.dp1_1
 }
 
     object Control {
@@ -489,17 +499,35 @@ internal fun Modifier.milaButtonAction(
     enabled: Boolean = true,
     selected: Boolean? = null,
     onClick: () -> Unit
-): Modifier = semantics(mergeDescendants = true) {
-    contentDescription = label
-    role = Role.Button
-    if (!enabled) disabled()
-    if (selected != null) this.selected = selected
-}.clickable(
-    enabled = enabled,
-    role = Role.Button,
-    onClickLabel = label,
-    onClick = onClick
-)
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val animationsEnabled = LocalMilaAnimationsEnabled.current
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && enabled && animationsEnabled) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 1100f),
+        label = "Mila press feedback"
+    )
+    Modifier
+        .semantics(mergeDescendants = true) {
+            contentDescription = label
+            role = Role.Button
+            if (!enabled) disabled()
+            if (selected != null) this.selected = selected
+        }
+        .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+            enabled = enabled,
+            role = Role.Button,
+            onClickLabel = label,
+            onClick = onClick
+        )
+}
 
 @Composable
 internal fun milaIconSize(base: Dp): Dp = base * LocalMilaIconScale.current
@@ -530,17 +558,17 @@ internal fun MilaIconOrb(
     val fill = if (isOrb) {
         Brush.radialGradient(
             listOf(
-                tint.copy(alpha = 0.14f),
-                tint.copy(alpha = 0.06f),
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.02f)
+                tint.copy(alpha = 0.34f),
+                tint.copy(alpha = 0.18f),
+                tint.copy(alpha = 0.07f)
             )
         )
     } else {
         Brush.radialGradient(
             listOf(
-                tint.copy(alpha = 0.12f),
-                tint.copy(alpha = 0.055f),
-                tint.copy(alpha = 0.02f)
+                tint.copy(alpha = 0.18f),
+                tint.copy(alpha = 0.09f),
+                tint.copy(alpha = 0.035f)
             )
         )
     }
@@ -549,26 +577,35 @@ internal fun MilaIconOrb(
             MilaTokens.Orb.borderWidth,
             Brush.sweepGradient(
                 listOf(
-                    tint.copy(alpha = 0.30f),
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                    tint.copy(alpha = 0.12f),
-                    tint.copy(alpha = 0.30f)
+                    tint.copy(alpha = 0.92f),
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+                    tint.copy(alpha = 0.50f),
+                    tint.copy(alpha = 0.92f)
                 )
             )
         )
     } else {
-        BorderStroke(MilaTokens.Space.dp0_7, tint.copy(alpha = 0.20f))
+        BorderStroke(MilaTokens.Space.dp0_7, tint.copy(alpha = 0.42f))
     }
     Box(
-        modifier = modifier.size(size).clip(CircleShape)
+        modifier = modifier
+            .size(size)
+            .shadow(
+                elevation = if (isOrb) MilaTokens.Space.dp2 else MilaTokens.Space.dp0,
+                shape = CircleShape,
+                clip = false,
+                ambientColor = tint.copy(alpha = 0.70f),
+                spotColor = tint.copy(alpha = 0.70f)
+            )
+            .clip(CircleShape)
             .background(fill)
             .border(border, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         if (isOrb) {
             Box(
-                Modifier.align(Alignment.TopStart).padding(size * 0.16f).size(size * 0.19f)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.30f), CircleShape)
+                Modifier.align(Alignment.TopStart).padding(size * 0.16f).size(size * 0.21f)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.58f), CircleShape)
             )
         }
         MaterialIcon(
