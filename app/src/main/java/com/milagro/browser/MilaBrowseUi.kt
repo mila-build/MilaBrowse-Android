@@ -1183,9 +1183,6 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = MilaTokens.Space.dp720)
-                        .then(if (LocalMilaAnimationsEnabled.current) Modifier.animateContentSize(
-                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 320f)
-                        ) else Modifier)
                 ) {
                     SharedSheetContent(controller, navigateFromToolsSheet)
                     feedbackHostContent(Modifier.matchParentSize().zIndex(50f))
@@ -7807,16 +7804,8 @@ private fun SharedSheetContent(
             if (animationsEnabled) {
                 val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(180)
                 (
-                    (fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) +
-                        slideInVertically(
-                            initialOffsetY = { it / 8 },
-                            animationSpec = tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)
-                        )) togetherWith
-                        (fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing)) +
-                            slideOutVertically(
-                                targetOffsetY = { it / 8 },
-                                animationSpec = tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing)
-                            ))
+                    fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing))
                 ).using(sizeTransform = null)
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
