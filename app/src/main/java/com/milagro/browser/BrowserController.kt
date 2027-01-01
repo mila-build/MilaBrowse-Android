@@ -3403,6 +3403,12 @@ class BrowserController(
                     android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 )
             }
+            if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                Log.d(
+                    "MilaBrowseWebView",
+                    "TAB_REACTIVATED_VISUAL_STATE_READY tab=${tab.id} url=${existing.url} attached=${existing.isAttachedToWindow} shown=${existing.isShown} size=${existing.width}x${existing.height}"
+                )
+            }
             if (showTabPreviews && !privateMode && sheet == MilaSheet.NONE &&
                 activityResumed && existing.isAttachedToWindow && existing.isVisible
             ) {
@@ -3819,6 +3825,13 @@ class BrowserController(
                 view.post {
                     if (webViews[tabId] !== view) return@post
                     view.invalidate()
+                    if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                        val provider = WebView.getCurrentWebViewPackage()
+                        Log.d(
+                            "MilaBrowseWebView",
+                            "VISUAL_STATE_READY api=${android.os.Build.VERSION.SDK_INT} provider=${provider?.packageName}/${provider?.versionName} profile=${tab.webProfileName} attached=${view.isAttachedToWindow} shown=${view.isShown} hardware=${view.isHardwareAccelerated} size=${view.width}x${view.height}"
+                        )
+                    }
                     if (activeTabId == tabId && screen == MilaScreen.BROWSER &&
                         sheet == MilaSheet.NONE && showTabPreviews && !privateMode &&
                         activityResumed
