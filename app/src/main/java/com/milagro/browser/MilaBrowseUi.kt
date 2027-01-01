@@ -3242,7 +3242,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         dampingRatio = 0.9f,
                         stiffness = MilaTokens.Motion.springStiffness
                     ),
-                    initialOffsetY = { height -> height / 8 }
+                    initialOffsetY = { height -> height / 4 }
                 ),
             exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
                 slideOutVertically(
@@ -3250,7 +3250,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         durationMillis = MilaTokens.Motion.transition,
                         easing = FastOutSlowInEasing
                     ),
-                    targetOffsetY = { height -> -height / 10 }
+                    targetOffsetY = { height -> -height / 4 }
                 )
         ) {
             Surface(
@@ -3303,7 +3303,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         dampingRatio = 0.9f,
                         stiffness = MilaTokens.Motion.springStiffness
                     ),
-                    initialOffsetY = { height -> height / 8 }
+                    initialOffsetY = { height -> height / 4 }
                 ),
             exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
                 slideOutVertically(
@@ -3311,7 +3311,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         durationMillis = MilaTokens.Motion.transition,
                         easing = FastOutSlowInEasing
                     ),
-                    targetOffsetY = { height -> -height / 10 }
+                    targetOffsetY = { height -> -height / 4 }
                 )
         ) {
             Surface(
@@ -3408,7 +3408,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         dampingRatio = 0.9f,
                         stiffness = MilaTokens.Motion.springStiffness
                     ),
-                    initialOffsetY = { height -> height / 8 }
+                    initialOffsetY = { height -> height / 4 }
                 ),
             exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
                 slideOutVertically(
@@ -3416,7 +3416,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         durationMillis = MilaTokens.Motion.transition,
                         easing = FastOutSlowInEasing
                     ),
-                    targetOffsetY = { height -> -height / 10 }
+                    targetOffsetY = { height -> -height / 4 }
                 )
         ) {
             Surface(
@@ -7865,7 +7865,7 @@ private fun SharedSheetContent(
                                 dampingRatio = 0.9f,
                                 stiffness = MilaTokens.Motion.springStiffness
                             ),
-                            initialOffsetY = { height -> height / 10 }
+                            initialOffsetY = { height -> height / 4 }
                         )) togetherWith
                         (fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing)) +
                             slideOutVertically(
@@ -7873,7 +7873,7 @@ private fun SharedSheetContent(
                                     durationMillis = fadeMillis / 2,
                                     easing = FastOutSlowInEasing
                                 ),
-                                targetOffsetY = { height -> -height / 12 }
+                                targetOffsetY = { height -> height / 4 }
                             ))
                 ).using(
                     SizeTransform(clip = false) { _, _ ->
