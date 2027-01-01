@@ -3892,15 +3892,18 @@ fi
 wait_for_saved_url "spa-route-from-replacestate" "spa-replacestate-persisted"
 
 # DOM accessibility may become visible before Chromium has committed a frame
-# to the Android surface. Wait for the app visual-state callback before taking
-# passive screenshots. Keep this independent of text-entry interaction so
-# WebView/Compose rendering is verified on its own.
-visual_state_ready=false
+# to the Android surface. The app intentionally does not post a blocking
+# visual-state callback on page finish (it froze heavy pages), so wait for the
+# browser's doUpdateVisitedHistory event for the SPA replaceState URL instead
+# before taking passive screenshots. Keep this independent of text-entry
+# interaction so WebView/Compose rendering is verified on its own.
+spa_route_committed=false
 for attempt in $(seq 1 20); do
   timeout -k 2 10 adb logcat -d -s MilaBrowseWebView:D > "$OUT/webview-render.log" 2>&1 || true
-  if grep -Fq "VISUAL_STATE_READY" "$OUT/webview-render.log"; then
-    visual_state_ready=true
-    echo "WebView visual-state callback confirmed after ${attempt}s."
+  if grep -E "HISTORY_UPDATE tab=[0-9a-fA-F-]+ url=http://127\.0\.0\.1:8765/spa-route-from-replacestate " "$OUT/webview-render.log" |
+    grep -Fq "reload=false"; then
+    spa_route_committed=true
+    echo "WebView SPA route commit observed after ${attempt}s."
     break
   fi
   sleep 1
@@ -3908,8 +3911,8 @@ done
 
 adb shell dumpsys webviewupdate > "$OUT/webview-provider.txt" 2>&1 || true
 adb shell dumpsys gfxinfo com.milagro.browser framestats > "$OUT/search-page-framestats.txt" 2>&1 || true
-if [[ "$visual_state_ready" != true ]]; then
-  echo "WebView visual-state callback was not received after 20 seconds."
+if [[ "$spa_route_committed" != true ]]; then
+  echo "WebView SPA route commit was not observed after 20 seconds."
   timeout -k 2 10 adb logcat -d -t 12000 > "$OUT/logcat-before-render-timeout.txt" 2>&1 || true
   exit 1
 fi
@@ -4333,8 +4336,13 @@ if ! grep -Fq "$live_tab_state" "$OUT/tab-live-after-resume.xml"; then
 fi
 wait_for_live_interaction "$live_tab_state" 2 "tab-live-javascript-after-app-resume"
 # WebView 91 on Android 12 can return a truncated accessibility snapshot after
-# changing tabs. Confirm that Chromium reactivated the same owning WebView and
-# did not reload or finish the document a second time.
+# changing tabs. The app deliberately does not post a visual-state callback
+# on tab activation (it waited for the renderer to flush a frame and froze
+# WebView pages), so there is no reactivation callback log to wait on. The
+# retained document is proven instead by the TAB_STATE token surviving in the
+# active tab URL and by the fixture recording JavaScript interactions 1 and 2
+# for that exact token just above. Here we still guard against a reload or a
+# second document load in the owning WebView.
 timeout -k 2 10 adb logcat -d -s MilaBrowseWebView:D > "$OUT/tab-live-after-switch.log" 2>&1 || true
 python3 - "$OUT/tab-live-after-switch.log" "$live_tab_webview_id" "$live_tab_state" "$tab_live_page_finish_before" <<'PY'
 import sys
@@ -4343,10 +4351,6 @@ before_count = int(sys.argv[4])
 lines = open(log_path, encoding="utf-8", errors="replace").read().splitlines()
 owned = [line for line in lines if f"tab={webview_id}" in line]
 expected_url = f"tab-live-target.html?live={token}"
-reactivated = [
-    line for line in owned
-    if "TAB_REACTIVATED_VISUAL_STATE_READY" in line and expected_url in line
-]
 # This test deliberately pull-to-refreshes the page before hiding its tab,
 # which creates a newer document token. Only a reload of that exact current
 # token after selection/app-resume is a tab-retention regression; older tokens
@@ -4359,10 +4363,6 @@ needle = "url=http://127.0.0.1:8765/tab-live-target.html"
 finished = [line for line in owned if "PAGE_FINISHED" in line and needle in line]
 print(f"Original WebView ID: {webview_id}")
 print(f"Original document PAGE_FINISHED count: {before_count}; current count for that WebView: {len(finished)}")
-print(f"Same-document reactivation callbacks for {token}: {len(reactivated)}")
-if not reactivated:
-    print("Missing same-WebView reactivation callback after selecting the original tab.")
-    raise SystemExit(1)
 if reloads:
     print("The original tab reported a reload:")
     print("\n".join(reloads))
@@ -4371,7 +4371,7 @@ if len(finished) != before_count:
     print("The browser completed another document load after switching tabs:")
     print("\n".join(finished[before_count:]))
     raise SystemExit(1)
-print("Original tab reactivated in the same WebView without a reload or second page-finished event.")
+print("Original tab stayed live in the same WebView without a reload or second page-finished event.")
 PY
 open_tabs_from_toolbar "tabs-final"
 cp "$OUT/tabs-final-tabs.xml" "$OUT/tabs-1.xml"
