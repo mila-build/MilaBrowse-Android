@@ -79,8 +79,8 @@ class BrowserActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        configureMilaWindow(this)
         controller?.updateSystemThemeIfNeeded()
+        configureMilaWindow(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -91,6 +91,7 @@ class BrowserActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         controller?.onActivityResumed()
+        configureMilaWindow(this)
     }
 
     override fun onPause() {
@@ -356,13 +357,14 @@ class PrivateBrowserActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        configureMilaWindow(this)
         controller?.updateSystemThemeIfNeeded()
+        configureMilaWindow(this)
     }
 
     override fun onResume() {
         super.onResume()
         controller?.onActivityResumed()
+        configureMilaWindow(this)
     }
 
     override fun onPause() {

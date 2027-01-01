@@ -232,6 +232,8 @@ internal object DownloadExecutionCoordinator {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(activeRecords.isNotEmpty())
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(pendingIntent)
         if (first != null) {
             val percent = first.progressPercent
@@ -527,7 +529,7 @@ class ProfileDownloadForegroundService : Service() {
 
     private fun refreshForegroundNotification(profileIds: Set<String>) {
         val records = profileIds.flatMap { id -> profileRecords[id].orEmpty() }
-        val names = emptyList<String>()
+        val names = profileIds.toList()
         val singleProfileId = if (profileIds.size == 1) {
             profileIds.firstOrNull()
         } else if (records.size == 1) {

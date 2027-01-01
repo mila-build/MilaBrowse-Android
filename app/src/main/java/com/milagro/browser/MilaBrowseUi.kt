@@ -2,6 +2,9 @@
 package com.milagro.browser
 
 import android.graphics.BitmapFactory
+import android.content.ClipData
+import android.content.Context
+import android.content.ClipboardManager
 import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
@@ -24,6 +27,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -122,6 +126,7 @@ import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -797,7 +802,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         } else if (keepModalSheetMounted) {
             // Keep the modal composed until its exit transition completes.
             // Directly removing ModalBottomSheet on sheet = NONE skips this motion.
-            sheetState.hide()
+            runCatching { sheetState.hide() }
             keepModalSheetMounted = false
         }
     }
@@ -817,7 +822,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         // old sheet composed only for its exit motion; the action never waits for it.
         controller.navigateToScreen(destination)
         sheetScope.launch {
-            if (sheetState.isVisible) sheetState.hide()
+            if (sheetState.isVisible) runCatching { sheetState.hide() }
             suppressToolsSheetReturn = false
         }
     }
@@ -1161,7 +1166,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 },
                 sheetState = sheetState,
                 sheetGesturesEnabled = true,
-                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false, shouldDismissOnClickOutside = true),
+                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true, shouldDismissOnClickOutside = true),
                 contentWindowInsets = { WindowInsets.navigationBars },
                 containerColor = overlayScheme.surface,
                 contentColor = overlayScheme.onSurface,
@@ -1477,8 +1482,8 @@ private fun BrowserScreen(controller: BrowserController) {
     }
     // Home replaces the active document with about:blank. Make sure the
     // omnibox editor cannot stay active and hide the New Tab surface.
-    LaunchedEffect(tab?.url) {
-        if (tab?.url == "about:blank") addressEditing = false
+    LaunchedEffect(tab?.id, tab?.url) {
+        if (tab == null || tab.url == "about:blank") addressEditing = false
     }
 
     DisposableEffect(controller) {
@@ -1641,6 +1646,39 @@ private fun BrowserScreen(controller: BrowserController) {
             dismissButton = {
                 TextButton(onClick = controller::dismissPendingExternalAppLink) {
                     Text("Stay in Mila")
+                }
+            }
+        )
+    }
+
+    val pendingDownload = controller.pendingDownloadConfirmation
+    if (pendingDownload != null) {
+        MilaCompactDialog(
+            onDismissRequest = controller::dismissPendingDownload,
+            title = { Text("Download file?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)) {
+                    Text(
+                        "Do you want to download this file?",
+                        fontSize = MilaTokens.Type.label
+                    )
+                    Text(
+                        pendingDownload.url,
+                        fontSize = MilaTokens.Type.tiny,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = controller::confirmPendingDownload) {
+                    Text("Download")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = controller::dismissPendingDownload) {
+                    Text("Cancel")
                 }
             }
         )
@@ -1915,6 +1953,7 @@ private fun AddressToolbar(
     val addressInput = remember(tab.id) {
         EditText(context).apply {
             setSingleLine(true)
+            setHorizontallyScrolling(true)
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_URI or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -3236,7 +3275,25 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        if (expandedProfilePicker == "icons") {
+        MilaAnimatedVisibility(
+            visible = expandedProfilePicker == "icons",
+            enter = fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.9f,
+                        stiffness = MilaTokens.Motion.springStiffness
+                    ),
+                    initialOffsetY = { height -> height / 4 }
+                ),
+            exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideOutVertically(
+                    animationSpec = tween(
+                        durationMillis = MilaTokens.Motion.transition,
+                        easing = FastOutSlowInEasing
+                    ),
+                    targetOffsetY = { height -> -height / 4 }
+                )
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
                 color = profileAccent.copy(alpha = 0.055f),
@@ -3279,7 +3336,25 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        if (expandedProfilePicker == "pill-gradient") {
+        MilaAnimatedVisibility(
+            visible = expandedProfilePicker == "pill-gradient",
+            enter = fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.9f,
+                        stiffness = MilaTokens.Motion.springStiffness
+                    ),
+                    initialOffsetY = { height -> height / 4 }
+                ),
+            exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideOutVertically(
+                    animationSpec = tween(
+                        durationMillis = MilaTokens.Motion.transition,
+                        easing = FastOutSlowInEasing
+                    ),
+                    targetOffsetY = { height -> -height / 4 }
+                )
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = milaCorner(MilaTokens.Space.dp14),
@@ -3366,7 +3441,25 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        if (expandedProfilePicker == "colors") {
+        MilaAnimatedVisibility(
+            visible = expandedProfilePicker == "colors",
+            enter = fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.9f,
+                        stiffness = MilaTokens.Motion.springStiffness
+                    ),
+                    initialOffsetY = { height -> height / 4 }
+                ),
+            exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideOutVertically(
+                    animationSpec = tween(
+                        durationMillis = MilaTokens.Motion.transition,
+                        easing = FastOutSlowInEasing
+                    ),
+                    targetOffsetY = { height -> -height / 4 }
+                )
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
                 color = profileAccent.copy(alpha = 0.055f),
@@ -3939,8 +4032,67 @@ private fun SettingsScreen(controller: BrowserController) {
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "About") }
                 ) {
                     SectionTitle("Application")
+                    val aboutContext = LocalContext.current
                     SettingAction("Mila Browse", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.Info) {
-                        controller.notifyToast("Mila Browse ${BuildConfig.VERSION_NAME}")
+                        runCatching {
+                            aboutContext.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mila-build/MilaBrowse-Android"))
+                            )
+                        }
+                    }
+                    val donateContext = LocalContext.current
+                    var donateExpanded by remember { mutableStateOf(false) }
+                    Column(Modifier.fillMaxWidth().animateContentSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+                                .border(MilaTokens.Space.dp0_6, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
+                                .clickable { donateExpanded = !donateExpanded }
+                                .padding(horizontal = MilaTokens.Space.dp10, vertical = MilaTokens.Space.dp5),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)
+                        ) {
+                            MilaIconOrb(Icons.Default.Favorite, tint = LocalMilaProfileAccent.current, size = MilaTokens.Space.dp29, iconSize = MilaTokens.Space.dp16)
+                            Text("Donate", fontSize = MilaTokens.Type.label, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { controller.notifyToast("Any amount is welcome") }, modifier = Modifier.size(MilaTokens.Space.dp30)) {
+                                Icon(Icons.Default.HelpOutline, contentDescription = "Donate guide", modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17)))
+                            }
+                        }
+                        if (donateExpanded) {
+                            Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6), modifier = Modifier.padding(top = MilaTokens.Space.dp6, start = MilaTokens.Space.dp6, end = MilaTokens.Space.dp6)) {
+                                Text("Any amount is welcome.", fontSize = MilaTokens.Type.label)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)
+                                ) {
+                                    Text(
+                                        "EVM: 0x8A7cCD42cc151d0D62933B7f29A9e85082E54c2c",
+                                        fontSize = MilaTokens.Type.microPlus,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(onClick = {
+                                        val clipboard = donateContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(
+                                            ClipData.newPlainText("EVM address", "0x8A7cCD42cc151d0D62933B7f29A9e85082E54c2c")
+                                        )
+                                        controller.notifyToast("Address copied")
+                                    }) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy address")
+                                    }
+                                    IconButton(onClick = {
+                                        runCatching {
+                                            donateContext.startActivity(
+                                                Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:gospelahaneku500@gmail.com"))
+                                            )
+                                        }
+                                    }) {
+                                        Icon(Icons.Default.Email, contentDescription = "Email")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -6078,6 +6230,17 @@ private fun BrowserMenuSheet(
                 fontWeight = FontWeight.SemiBold, fontSize = MilaTokens.Type.title)
             if (!openedFromProfiles) {
                 IconButton(
+                    onClick = { onNavigateToScreen(MilaScreen.DOWNLOADS) },
+                    modifier = Modifier.size(MilaTokens.Space.dp36)
+                ) {
+                    Icon(
+                        Icons.Default.Download,
+                        contentDescription = "Downloads",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
+                    )
+                }
+                IconButton(
                     onClick = { onNavigateToScreen(MilaScreen.SETTINGS) },
                     modifier = Modifier.size(MilaTokens.Space.dp36)
                 ) {
@@ -7745,13 +7908,8 @@ private fun SharedSheetContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    // Android system Back follows the same sheet rules as the in-app back
-    // arrows: it denies a pending site-permission request and otherwise leaves
-    // or returns from the sheet through toolsExitDestination. Material's own
-    // sheet back handler is disabled so Back always reaches the controller.
-    BackHandler(enabled = controller.sheet != MilaSheet.NONE) {
-        controller.handleBack()
-    }
+    // Material's own sheet back handler drives predictive-back close animations;
+    // onDismissRequest runs the controller cleanup for the dismissed sheet.
     val animationsEnabled = LocalMilaAnimationsEnabled.current
     AnimatedContent(
         targetState = controller.sheet,
@@ -7759,9 +7917,30 @@ private fun SharedSheetContent(
             if (animationsEnabled) {
                 val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(180)
                 (
-                    fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) togetherWith
-                        fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing))
-                ).using(sizeTransform = null)
+                    (fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) +
+                        slideInVertically(
+                            animationSpec = spring(
+                                dampingRatio = 0.9f,
+                                stiffness = MilaTokens.Motion.springStiffness
+                            ),
+                            initialOffsetY = { height -> height / 4 }
+                        )) togetherWith
+                        (fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(
+                                animationSpec = tween(
+                                    durationMillis = fadeMillis / 2,
+                                    easing = FastOutSlowInEasing
+                                ),
+                                targetOffsetY = { height -> height / 4 }
+                            ))
+                ).using(
+                    SizeTransform(clip = false) { _, _ ->
+                        tween(
+                            durationMillis = MilaTokens.Motion.transition.coerceAtMost(180),
+                            easing = FastOutSlowInEasing
+                        )
+                    }
+                )
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
             }
