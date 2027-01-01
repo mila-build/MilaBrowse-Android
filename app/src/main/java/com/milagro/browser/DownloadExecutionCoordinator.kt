@@ -224,7 +224,7 @@ internal object DownloadExecutionCoordinator {
             else -> first.title.ifBlank { "Download" } + " · +${records.size - 1} more"
         }
         val builder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -232,6 +232,8 @@ internal object DownloadExecutionCoordinator {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(activeRecords.isNotEmpty())
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(pendingIntent)
         if (first != null) {
             val percent = first.progressPercent
@@ -491,7 +493,7 @@ class ProfileDownloadForegroundService : Service() {
 
     private fun refreshForegroundNotification(profileIds: Set<String>) {
         val records = profileIds.flatMap { id -> profileRecords[id].orEmpty() }
-        val names = emptyList<String>()
+        val names = profileIds.toList()
         val singleProfileId = if (profileIds.size == 1) profileIds.firstOrNull() else null
         val notification = DownloadExecutionCoordinator.notification(this, names, records, singleProfileId)
         val manager = getSystemService(NotificationManager::class.java)

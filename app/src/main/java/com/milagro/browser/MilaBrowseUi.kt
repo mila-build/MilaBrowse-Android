@@ -2,6 +2,9 @@
 package com.milagro.browser
 
 import android.graphics.BitmapFactory
+import android.content.ClipData
+import android.content.Context
+import android.content.ClipboardManager
 import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
@@ -3935,8 +3938,55 @@ private fun SettingsScreen(controller: BrowserController) {
                     onClick = { expandedCategory = toggleSettingsCategory(expandedCategory, "About") }
                 ) {
                     SectionTitle("Application")
+                    val aboutContext = LocalContext.current
                     SettingAction("Mila Browse", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.Info) {
-                        controller.notifyToast("Mila Browse ${BuildConfig.VERSION_NAME}")
+                        runCatching {
+                            aboutContext.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mila-build/MilaBrowse-Android"))
+                            )
+                        }
+                    }
+                    var showDonate by remember { mutableStateOf(false) }
+                    SettingAction("Donate", null, Icons.Default.HelpOutline) { showDonate = true }
+                    if (showDonate) {
+                        MilaCompactDialog(
+                            onDismissRequest = { showDonate = false },
+                            title = { Text("Donate") },
+                            text = {
+                                val donateContext = LocalContext.current
+                                Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)) {
+                                    Text("Any amount is welcome.", fontSize = MilaTokens.Type.label)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)
+                                    ) {
+                                        Text(
+                                            "0x8A7cCD42cc151d0D62933B7f29A9e85082E54c2c",
+                                            fontSize = MilaTokens.Type.microPlus,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(onClick = {
+                                            val clipboard = donateContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(
+                                                ClipData.newPlainText("EVM address", "0x8A7cCD42cc151d0D62933B7f29A9e85082E54c2c")
+                                            )
+                                            controller.notifyToast("Address copied")
+                                        }) {
+                                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy address")
+                                        }
+                                    }
+                                    IconButton(onClick = {
+                                        runCatching {
+                                            donateContext.startActivity(
+                                                Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:gospelahaneku500@gmail.com"))
+                                            )
+                                        }
+                                    }) {
+                                        Icon(Icons.Default.Email, contentDescription = "Email")
+                                    }
+                                }
+                            }
+                        )
                     }
                 }
             }
