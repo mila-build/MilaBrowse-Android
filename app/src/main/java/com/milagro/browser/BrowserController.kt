@@ -47,7 +47,6 @@ import androidx.core.content.FileProvider
 import android.util.Log
 import androidx.activity.ComponentActivity
 import com.milagro.browser.browser.PrivateBrowserActivity
-import com.milagro.browser.download.DownloadRecord
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.graphics.toArgb
@@ -330,7 +329,6 @@ class BrowserController(
     private var webViewCacheClearInProgress = false
     // Private downloads stay in this :private process and cache. Every regular
     // profile has its own persistent Mila Advanced Download Manager queue.
-    private val exportedDownloadIds = mutableSetOf<Long>()
     private val profileDownloadEngines = mutableMapOf<String, ProfileDownloadEngine>()
     private val profileDownloadEngineCreationJobs = mutableMapOf<String, Job>()
     private val pendingProfileDownloadEngineActions = mutableMapOf<String, MutableList<(ProfileDownloadEngine) -> Unit>>()
@@ -5565,42 +5563,6 @@ class BrowserController(
         return runCatching { WebViewCompat.getProfile(view).getCookieManager() }.getOrNull()
     }
 
-    private fun exportCompletedProfileDownloads(records: List<DownloadRecord>) {
-        val toExport = records.filter { record ->
-            record.status == "Complete" && record.filePath != null &&
-                record.id !in exportedDownloadIds
-        }
-        if (toExport.isEmpty()) return
-        ioScope.launch {
-            for (record in toExport) {
-                val path = record.filePath ?: continue
-                try {
-                    val file = File(path)
-                    if (!file.isFile) continue
-                    copyFileToPublicDownloads(file, downloadDisplayName(record.title).ifBlank { "download" })
-                    exportedDownloadIds.add(record.id)
-                } catch (_: Throwable) {
-                    // A failed export must not remove the in-app download.
-                }
-            }
-        }
-    }
-
-    private fun copyFileToPublicDownloads(file: File, displayName: String) {
-        val contentResolver = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.content.ContentResolver
-            ?: return
-        val values = android.content.ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, displayName)
-            put(MediaStore.Downloads.RELATIVE_PATH, "Mila Browse")
-            put(MediaStore.Downloads.MIME_TYPE, "*/*")
-        }
-        val uri = contentResolver.insert(MediaStore.Downloads.MediaColumns.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("MediaStore insert failed")
-        contentResolver.openOutputStream(uri).use { output ->
-            file.inputStream().use { input -> input.copyTo(output) }
-        }
-    }
-
     private fun createProfileDownloadEngine(profileId: String): ProfileDownloadEngine =
         ProfileDownloadEngine.obtain(
             context = activity,
@@ -5615,7 +5577,6 @@ class BrowserController(
                         it.profileId == ownerProfileId && it.source == "fetch"
                     }
                     downloads.addAll(0, snapshot)
-                    exportCompletedProfileDownloads(snapshot)
                 }
             },
             onError = { message ->
@@ -6372,7 +6333,7 @@ class BrowserController(
             val prepared = runCatching {
                 if (!file.isFile) throw IOException("Downloaded file is missing")
                 val uri = FileProvider.getUriForFile(activity, authority, file)
-                val extension = file.name.substringAfterLast('.', "").takeIf { it.isNotBlank() }
+                val extension = file.name.substringAfterLast('.', "")
                 val mimeType = if (extension.isNotBlank()) {
                     android.webkit.MimeTypeMap.getSingleton()
                         .getMimeTypeFromExtension(extension)

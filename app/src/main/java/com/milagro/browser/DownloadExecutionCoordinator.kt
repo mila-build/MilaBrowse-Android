@@ -40,7 +40,7 @@ import java.util.concurrent.ConcurrentHashMap
  * uses a dataSync foreground service. Private Mode never enters this coordinator.
  */
 internal object DownloadExecutionCoordinator {
-    private const val PREFS = "mila_download_execution"
+    internal const val PREFS = "mila_download_execution"
     internal const val KEY_ACTIVE_LEGACY_PROFILES = "active_legacy_profiles"
     internal const val KEY_JOB_PAUSED_PREFIX = "job_paused_"
     internal const val EXTRA_PROFILE_ID = "mila.download.profile_id"
