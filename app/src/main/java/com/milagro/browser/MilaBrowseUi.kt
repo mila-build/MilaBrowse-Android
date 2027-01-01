@@ -797,7 +797,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         } else if (keepModalSheetMounted) {
             // Keep the modal composed until its exit transition completes.
             // Directly removing ModalBottomSheet on sheet = NONE skips this motion.
-            sheetState.hide()
+            runCatching { sheetState.hide() }
             keepModalSheetMounted = false
         }
     }
@@ -817,7 +817,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         // old sheet composed only for its exit motion; the action never waits for it.
         controller.navigateToScreen(destination)
         sheetScope.launch {
-            if (sheetState.isVisible) sheetState.hide()
+            if (sheetState.isVisible) runCatching { sheetState.hide() }
             suppressToolsSheetReturn = false
         }
     }
@@ -1179,6 +1179,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = MilaTokens.Space.dp720)
+                        .then(if (LocalMilaAnimationsEnabled.current) Modifier.animateContentSize(
+                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 320f)
+                        ) else Modifier)
                 ) {
                     SharedSheetContent(controller, navigateFromToolsSheet)
                     feedbackHostContent(Modifier.matchParentSize().zIndex(50f))
@@ -1472,8 +1475,8 @@ private fun BrowserScreen(controller: BrowserController) {
     }
     // Home replaces the active document with about:blank. Make sure the
     // omnibox editor cannot stay active and hide the New Tab surface.
-    LaunchedEffect(tab?.url) {
-        if (tab?.url == "about:blank") addressEditing = false
+    LaunchedEffect(tab?.id, tab?.url) {
+        if (tab == null || tab.url == "about:blank") addressEditing = false
     }
 
     DisposableEffect(controller) {
@@ -6060,6 +6063,17 @@ private fun BrowserMenuSheet(
                 fontWeight = FontWeight.SemiBold, fontSize = MilaTokens.Type.title)
             if (!openedFromProfiles) {
                 IconButton(
+                    onClick = { onNavigateToScreen(MilaScreen.DOWNLOADS) },
+                    modifier = Modifier.size(MilaTokens.Space.dp36)
+                ) {
+                    Icon(
+                        Icons.Default.Download,
+                        contentDescription = "Downloads",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
+                    )
+                }
+                IconButton(
                     onClick = { onNavigateToScreen(MilaScreen.SETTINGS) },
                     modifier = Modifier.size(MilaTokens.Space.dp36)
                 ) {
@@ -7741,8 +7755,16 @@ private fun SharedSheetContent(
             if (animationsEnabled) {
                 val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(180)
                 (
-                    fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) togetherWith
-                        fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing))
+                    (fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) +
+                        slideInVertically(
+                            initialOffsetY = { it / 8 },
+                            animationSpec = tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)
+                        )) togetherWith
+                        (fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(
+                                targetOffsetY = { it / 8 },
+                                animationSpec = tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing)
+                            ))
                 ).using(sizeTransform = null)
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
