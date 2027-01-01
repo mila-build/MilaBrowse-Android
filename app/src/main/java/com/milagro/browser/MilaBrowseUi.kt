@@ -3952,6 +3952,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         MilaCompactDialog(
                             onDismissRequest = { showDonate = false },
                             title = { Text("Donate") },
+                            confirmButton = {},
                             text = {
                                 val donateContext = LocalContext.current
                                 Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)) {
