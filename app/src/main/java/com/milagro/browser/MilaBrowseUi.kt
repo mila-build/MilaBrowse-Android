@@ -4056,13 +4056,12 @@ private fun SettingsScreen(controller: BrowserController) {
                         if (donateExpanded) {
                             Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6), modifier = Modifier.padding(top = MilaTokens.Space.dp6, start = MilaTokens.Space.dp6, end = MilaTokens.Space.dp6)) {
                                 Text("Any amount is welcome.", fontSize = MilaTokens.Type.label)
-                                Text("EVM address", fontSize = MilaTokens.Type.tiny, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)
                                 ) {
                                     Text(
-                                        "0x8A7cCD42cc151d0D62933B7f29A9e85082E54c2c",
+                                        "EVM: 0x8A7cCD42cc151d0D62933B7f29A9e85082E54c2c",
                                         fontSize = MilaTokens.Type.microPlus,
                                         modifier = Modifier.weight(1f)
                                     )
