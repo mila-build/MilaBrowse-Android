@@ -83,7 +83,10 @@ jobs:
           set -euo pipefail
           RESPONSE="$(curl -s -F "file=@release-output/MilaBrowse-test-signed.apk" https://upload.gofile.io/uploadFile)"
           echo "$RESPONSE"
-          echo "Gofile response above. Use the downloadPage or download link from it."
+          DOWNLOAD_PAGE="$(printf '%s' "$RESPONSE" | jq -r '.data.downloadPage // empty')"
+          DOWNLOAD_LINK="$(printf '%s' "$RESPONSE" | jq -r '.data.file.downloadLink // .data.downloadLink // empty')"
+          echo "Gofile download page: ${DOWNLOAD_PAGE}"
+          echo "Gofile download link: ${DOWNLOAD_LINK}"
 
       - name: Delete this workflow file
         if: always()
