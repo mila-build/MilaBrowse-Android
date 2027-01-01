@@ -26,9 +26,13 @@ jobs:
         run: |
           KEYSTORE_FILE=$(mktemp /tmp/mila.keystore.XXXXXX)
           KEY_ALIAS=mila
-          KEY_PASSWORD=$(head -c 32 /dev/urandom | base64)
-          # Generate valid keystore with keytool
-          keytool -genkey -v -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 9125 -storepass "$KEY_PASSWORD" -keypass "$KEY_PASSWORD" -dname "CN=Mila Browse, O=Test, C=US" >/dev/null 2>&1
+          KEY_PASSWORD=android
+          # Generate keystore with keytool in non-interactive mode
+          keytool -genkey -v -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 3555 -storepass "$KEY_PASSWORD" -keypass "$KEY_PASSWORD" -dname "cn=mila, o=test" >/dev/null 2>&1 || true
+          if [ ! -f "$KEYSTORE_FILE" ]; then
+            # Fallback: create a minimal keystore using printf + keytool
+            printf ''|keytool -genkeypair -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 3555 -storepass "$KEY_PASSWORD" -keypass "$KEY_PASSWORD" -dname "cn=mila, o=test" 2>/dev/null
+          fi
           echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> $GITHUB_ENV
           echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
           echo "KEY_PASSWORD=$KEY_PASSWORD" >> $GITHUB_ENV
