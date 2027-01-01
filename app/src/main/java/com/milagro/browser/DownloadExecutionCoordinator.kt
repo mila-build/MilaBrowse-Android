@@ -224,7 +224,7 @@ internal object DownloadExecutionCoordinator {
             else -> first.title.ifBlank { "Download" } + " · +${records.size - 1} more"
         }
         val builder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.mila_notification_icon)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -302,9 +302,18 @@ class DownloadNotificationActionReceiver : BroadcastReceiver() {
                             else it.second.pause(downloadId)
                         }
                     DownloadExecutionCoordinator.ACTION_RESUME ->
-                        engines.forEach {
-                            if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) it.second.resumeAll()
-                            else it.second.resume(downloadId)
+                        engines.forEach { (pid, engine) ->
+                            if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) engine.resumeAll()
+                            else engine.resume(downloadId)
+                            // Resume from a detached notification must also restart
+                            // the OS-managed execution lifetime for this queue.
+                            runCatching {
+                                DownloadExecutionCoordinator.ensureActive(
+                                    context,
+                                    pid,
+                                    wifiOnly = false
+                                )
+                            }
                         }
                     DownloadExecutionCoordinator.ACTION_CANCEL ->
                         engines.forEach {
@@ -336,7 +345,7 @@ class ProfileDownloadUidtJobService : JobService() {
         val profileId = params.extras.getString(DownloadExecutionCoordinator.EXTRA_PROFILE_ID)
             ?.takeIf { it.isNotBlank() } ?: return false
         DownloadExecutionCoordinator.ensureNotificationChannel(this)
-        val notification = DownloadExecutionCoordinator.notification(this, listOf(profileId))
+        val notification = DownloadExecutionCoordinator.notification(this, emptyList())
         setNotification(
             params,
             DownloadExecutionCoordinator.NOTIFICATION_ID_BASE + params.jobId,
@@ -375,7 +384,20 @@ class ProfileDownloadUidtJobService : JobService() {
                         ),
                         JobService.JOB_END_NOTIFICATION_POLICY_DETACH
                     )
-                    handler.postDelayed(poll, POLL_INTERVAL_MS)
+                    val hasActive = records.any {
+                        it.status == "Queued" || it.status == "Downloading"
+                    }
+                    if (hasActive) {
+                        handler.postDelayed(poll, POLL_INTERVAL_MS)
+                    } else {
+                        // Paused transfers do not need an OS execution runner.
+                        // Keep the notification (with its Resume action) detached
+                        // and let a later Resume schedule the job again.
+                        DownloadExecutionCoordinator.clearPausedTransfers(this, profileId)
+                        runs.remove(params.jobId)
+                        engines.remove(params.jobId)
+                        jobFinished(params, false)
+                    }
                 }
             }
         }
@@ -444,6 +466,11 @@ class ProfileDownloadForegroundService : Service() {
         if (!requestedProfile.isNullOrBlank()) activeProfiles.add(requestedProfile)
         if (intent?.action == ACTION_REMOVE_PROFILE && !requestedProfile.isNullOrBlank()) {
             activeProfiles.remove(requestedProfile)
+            // Stop watching the removed profile before the next notification
+            // refresh; otherwise its live poller resurrects its records.
+            pollers.remove(requestedProfile)?.let(handler::removeCallbacks)
+            engines.remove(requestedProfile)
+            profileRecords.remove(requestedProfile)
         }
         persistActiveProfiles(activeProfiles)
         activeProfiles.forEach(::watchProfile)
@@ -465,8 +492,13 @@ class ProfileDownloadForegroundService : Service() {
                     removeProfile(profileId)
                 } else {
                     profileRecords[profileId] = records
-                    refreshForegroundNotification(currentProfiles())
-                    handler.postDelayed(poll, POLL_INTERVAL_MS)
+                    val watched = currentProfiles()
+                    refreshForegroundNotification(watched)
+                    if (shouldDetachForegroundForPausedOnly(watched)) {
+                        detachForegroundForPausedOnly()
+                    } else {
+                        handler.postDelayed(poll, POLL_INTERVAL_MS)
+                    }
                 }
             }
         }
@@ -496,10 +528,36 @@ class ProfileDownloadForegroundService : Service() {
     private fun refreshForegroundNotification(profileIds: Set<String>) {
         val records = profileIds.flatMap { id -> profileRecords[id].orEmpty() }
         val names = emptyList<String>()
-        val singleProfileId = if (profileIds.size == 1) profileIds.firstOrNull() else null
+        val singleProfileId = if (profileIds.size == 1) {
+            profileIds.firstOrNull()
+        } else if (records.size == 1) {
+            // A multi-profile queue with one remaining transfer must still name
+            // its owning profile so notification actions target that queue only.
+            profileIds.firstOrNull { profileRecords[it]?.size == 1 }
+        } else {
+            null
+        }
         val notification = DownloadExecutionCoordinator.notification(this, names, records, singleProfileId)
         val manager = getSystemService(NotificationManager::class.java)
         manager?.notify(LEGACY_NOTIFICATION_ID, notification)
+    }
+
+    /** True when every watched profile answered and none has queued or active work. */
+    private fun shouldDetachForegroundForPausedOnly(profileIds: Set<String>): Boolean =
+        profileIds.isNotEmpty() &&
+            profileIds.all { profileRecords.containsKey(it) } &&
+            profileIds.none { id ->
+                profileRecords[id].orEmpty().any {
+                    it.status == "Queued" || it.status == "Downloading"
+                }
+            }
+
+    /** Paused transfers keep their notification but release the dataSync service. */
+    private fun detachForegroundForPausedOnly() {
+        pollers.values.forEach(handler::removeCallbacks)
+        pollers.clear()
+        runCatching { stopForeground(STOP_FOREGROUND_DETACH) }
+        stopSelf()
     }
 
     private fun startForegroundCompat() {
