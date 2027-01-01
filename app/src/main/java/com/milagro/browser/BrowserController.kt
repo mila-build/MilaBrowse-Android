@@ -47,6 +47,7 @@ import androidx.core.content.FileProvider
 import android.util.Log
 import androidx.activity.ComponentActivity
 import com.milagro.browser.browser.PrivateBrowserActivity
+import com.milagro.browser.download.DownloadRecord
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.graphics.toArgb
