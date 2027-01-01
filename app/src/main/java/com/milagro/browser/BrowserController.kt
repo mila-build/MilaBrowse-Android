@@ -20,6 +20,8 @@ import androidx.core.view.isVisible
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
+import android.content.ContentValues
+import android.os.Build
 import android.provider.Settings
 import android.os.Bundle
 import android.os.Environment
@@ -352,6 +354,7 @@ class BrowserController(
     val history = mutableStateListOf<MilaHistoryItem>()
     val scripts = mutableStateListOf<MilaUserScript>()
     val downloads = mutableStateListOf<MilaDownload>()
+    private val publishedDownloadPaths = mutableSetOf<String>()
     val sitePermissions = mutableStateListOf<MilaSitePermission>()
 
     var activeTabId by mutableStateOf("")
@@ -5577,6 +5580,7 @@ class BrowserController(
                         it.profileId == ownerProfileId && it.source == "fetch"
                     }
                     downloads.addAll(0, snapshot)
+                    snapshot.filter { it.status == "Complete" }.forEach(::publishDownloadToPublicStorage)
                 }
             },
             onError = { message ->
@@ -6295,6 +6299,44 @@ class BrowserController(
         withProfileDownloadEngine(item.profileId) { engine ->
             engine.retry(item.id.toInt())
             DownloadExecutionCoordinator.ensureActive(activity, item.profileId, wifiOnlyDownloads)
+        }
+    }
+
+    /** Publish a completed profile download to the public Downloads collection. */
+    fun publishDownloadToPublicStorage(item: MilaDownload) {
+        if (item.status != "Complete" || item.filePath.isNullOrBlank()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val source = File(item.filePath)
+        if (!source.isFile) return
+        val key = source.absolutePath
+        if (key in publishedDownloadPaths) return
+        publishedDownloadPaths.add(key)
+        ioScope.launch {
+            runCatching {
+                val resolver = activity.contentResolver
+                val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val displayName = item.title.ifBlank { source.name.substringAfter("__", source.name) }
+                val relativePath = "Download/Mila Browse/"
+                val projection = arrayOf(MediaStore.Downloads._ID)
+                val selection = "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?"
+                val selectionArgs = arrayOf(displayName, relativePath)
+                resolver.query(collection, projection, selection, selectionArgs, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) return@runCatching
+                }
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                    put(MediaStore.Downloads.MIME_TYPE, item.mimeType ?: "*/*")
+                    put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(collection, values) ?: return@runCatching
+                resolver.openOutputStream(uri)?.use { out ->
+                    source.inputStream().use { it.copyTo(out) }
+                }
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            }
         }
     }
 
