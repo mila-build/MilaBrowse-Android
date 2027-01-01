@@ -27,6 +27,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -7874,7 +7875,14 @@ private fun SharedSheetContent(
                                 ),
                                 targetOffsetY = { height -> -height / 12 }
                             ))
-                ).using(sizeTransform = null)
+                ).using(
+                    SizeTransform(clip = false) { _, _ ->
+                        tween(
+                            durationMillis = MilaTokens.Motion.transition.coerceAtMost(180),
+                            easing = FastOutSlowInEasing
+                        )
+                    }
+                )
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
             }
