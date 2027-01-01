@@ -6398,7 +6398,7 @@ private fun ProfileMoreToolsContent(
                 controller.sheet = MilaSheet.NONE
                 controller.addBookmark()
             },
-            Triple("Save offline", Icons.Default.Save) {
+            Triple("Save offline", Icons.Default.Download) {
                 controller.sheet = MilaSheet.NONE
                 controller.saveCurrentPageOffline()
             }
