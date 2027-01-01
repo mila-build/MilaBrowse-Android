@@ -1644,6 +1644,39 @@ private fun BrowserScreen(controller: BrowserController) {
             }
         )
     }
+
+    val pendingDownload = controller.pendingDownloadConfirmation
+    if (pendingDownload != null) {
+        MilaCompactDialog(
+            onDismissRequest = controller::dismissPendingDownload,
+            title = { Text("Download file?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)) {
+                    Text(
+                        "Do you want to download this file?",
+                        fontSize = MilaTokens.Type.label
+                    )
+                    Text(
+                        pendingDownload.url,
+                        fontSize = MilaTokens.Type.tiny,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = controller::confirmPendingDownload) {
+                    Text("Download")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = controller::dismissPendingDownload) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 

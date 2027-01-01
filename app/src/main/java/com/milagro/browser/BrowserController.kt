@@ -454,6 +454,23 @@ class BrowserController(
         private set
     var toastActionLabel by mutableStateOf("")
         private set
+    data class PendingDownloadConfirmation(
+        val tabId: String,
+        val url: String,
+        val userAgent: String?,
+        val disposition: String?,
+        val mimeType: String?
+    )
+    var pendingDownloadConfirmation by mutableStateOf<PendingDownloadConfirmation?>(null)
+        private set
+    fun confirmPendingDownload() {
+        val pending = pendingDownloadConfirmation ?: return
+        pendingDownloadConfirmation = null
+        proceedDownload(pending.tabId, pending.url, pending.userAgent, pending.disposition, pending.mimeType)
+    }
+    fun dismissPendingDownload() {
+        pendingDownloadConfirmation = null
+    }
     private var toastAction: (() -> Unit)? = null
     private val pendingUndoActions = mutableListOf<PendingBrowserUndo>()
     var undoMessage by mutableStateOf("")
@@ -5706,6 +5723,23 @@ class BrowserController(
             startPrivateDownload(url, userAgent, mimeType, disposition)
             return
         }
+        // Ask the user to accept or reject before starting any download.
+        pendingDownloadConfirmation = PendingDownloadConfirmation(
+            tabId = tabId,
+            url = url,
+            userAgent = userAgent,
+            disposition = disposition,
+            mimeType = mimeType
+        )
+    }
+
+    private fun proceedDownload(
+        tabId: String,
+        url: String,
+        userAgent: String?,
+        disposition: String?,
+        mimeType: String?
+    ) {
         val sourceTab = tabs.firstOrNull { it.id == tabId } ?: return
         requestDownloadNotificationPermissionIfNeeded()
 
