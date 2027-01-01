@@ -230,6 +230,8 @@ import androidx.compose.ui.draw.alpha
 
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+import androidx.compose.ui.geometry.getDistance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1179,6 +1181,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = MilaTokens.Space.dp720)
+                        .statusBarsPadding()
+                        .animateContentSize()
                 ) {
                     SharedSheetContent(controller, navigateFromToolsSheet)
                     feedbackHostContent(Modifier.matchParentSize().zIndex(50f))
@@ -1505,15 +1509,30 @@ private fun BrowserScreen(controller: BrowserController) {
         Box(
             Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.background)
                 .pointerInput(addressEditing) {
-                    if (addressEditing) {
-                        detectTapGestures(
-                            onTap = {
-                                if (shouldDismissAddressEditorOnGesture(0f, viewConfiguration.touchSlop)) {
+                    if (!addressEditing) return@pointerInput
+                    // Track the gesture without consuming it up front. That lets
+                    // the active WebView keep scrolling for drags while a simple
+                    // tap still dismisses the omnibox editor.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val touchSlop = viewConfiguration.touchSlop
+                        var maximumMovePx = 0f
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (shouldDismissAddressEditorOnGesture(maximumMovePx, touchSlop)) {
                                     addressEditing = false
                                     pageFocusManager.clearFocus()
                                 }
+                                break
                             }
-                        )
+                            maximumMovePx = maxOf(
+                                maximumMovePx,
+                                (change.position - down.position).getDistance()
+                            )
+                            if (maximumMovePx > touchSlop) break
+                        }
                     }
                 }
         ) {
@@ -2136,7 +2155,7 @@ private fun AddressToolbar(
                                         }
                                     }
                                 },
-                                modifier = Modifier.weight(1f).heightIn(min = MilaTokens.Space.dp32),
+                                modifier = Modifier.weight(1f).height(MilaTokens.Space.dp40),
                                 update = { view ->
                                     view.setTextColor(addressTextColor)
                                     view.setHintTextColor(addressHintColor)
@@ -7741,7 +7760,9 @@ private fun SharedSheetContent(
             if (animationsEnabled) {
                 val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(180)
                 (
-                    fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) togetherWith
+                    slideInHorizontally(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) { it / 6 } +
+                        fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) togetherWith
+                        slideOutHorizontally(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing)) { -it / 6 } +
                         fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing))
                 ).using(sizeTransform = null)
             } else {
