@@ -3129,9 +3129,9 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = MilaTokens.Layout.Profile.editorMaxHeight)
+                .weight(1f, fill = false)
                 .then(if (LocalMilaAnimationsEnabled.current) Modifier.animateContentSize(
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f)
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 280f)
                 ) else Modifier)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.editorSectionGap)
@@ -3235,14 +3235,22 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         }
         MilaAnimatedVisibility(
             visible = expandedProfilePicker == "icons",
-            enter = expandVertically(
-                expandFrom = Alignment.Top,
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = MilaTokens.Motion.springStiffness)
-            ) + fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)),
-            exit = shrinkVertically(
-                shrinkTowards = Alignment.Top,
-                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
+            enter = fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.9f,
+                        stiffness = MilaTokens.Motion.springStiffness
+                    ),
+                    initialOffsetY = { height -> height / 8 }
+                ),
+            exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideOutVertically(
+                    animationSpec = tween(
+                        durationMillis = MilaTokens.Motion.transition,
+                        easing = FastOutSlowInEasing
+                    ),
+                    targetOffsetY = { height -> -height / 10 }
+                )
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
@@ -3288,14 +3296,22 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         }
         MilaAnimatedVisibility(
             visible = expandedProfilePicker == "pill-gradient",
-            enter = expandVertically(
-                expandFrom = Alignment.Top,
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = MilaTokens.Motion.springStiffness)
-            ) + fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)),
-            exit = shrinkVertically(
-                shrinkTowards = Alignment.Top,
-                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
+            enter = fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.9f,
+                        stiffness = MilaTokens.Motion.springStiffness
+                    ),
+                    initialOffsetY = { height -> height / 8 }
+                ),
+            exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideOutVertically(
+                    animationSpec = tween(
+                        durationMillis = MilaTokens.Motion.transition,
+                        easing = FastOutSlowInEasing
+                    ),
+                    targetOffsetY = { height -> -height / 10 }
+                )
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -3385,14 +3401,22 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         }
         MilaAnimatedVisibility(
             visible = expandedProfilePicker == "colors",
-            enter = expandVertically(
-                expandFrom = Alignment.Top,
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = MilaTokens.Motion.springStiffness)
-            ) + fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)),
-            exit = shrinkVertically(
-                shrinkTowards = Alignment.Top,
-                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
+            enter = fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.9f,
+                        stiffness = MilaTokens.Motion.springStiffness
+                    ),
+                    initialOffsetY = { height -> height / 8 }
+                ),
+            exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                slideOutVertically(
+                    animationSpec = tween(
+                        durationMillis = MilaTokens.Motion.transition,
+                        easing = FastOutSlowInEasing
+                    ),
+                    targetOffsetY = { height -> -height / 10 }
+                )
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
@@ -7834,8 +7858,22 @@ private fun SharedSheetContent(
             if (animationsEnabled) {
                 val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(180)
                 (
-                    fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) togetherWith
-                        fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing))
+                    (fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) +
+                        slideInVertically(
+                            animationSpec = spring(
+                                dampingRatio = 0.9f,
+                                stiffness = MilaTokens.Motion.springStiffness
+                            ),
+                            initialOffsetY = { height -> height / 10 }
+                        )) togetherWith
+                        (fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(
+                                animationSpec = tween(
+                                    durationMillis = fadeMillis / 2,
+                                    easing = FastOutSlowInEasing
+                                ),
+                                targetOffsetY = { height -> -height / 12 }
+                            ))
                 ).using(sizeTransform = null)
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
