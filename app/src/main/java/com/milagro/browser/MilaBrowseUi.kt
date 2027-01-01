@@ -2286,7 +2286,9 @@ private fun AddressToolbar(
                     }
                 ) {
                     Column(
-                        modifier = Modifier.verticalScroll(rememberScrollState())
+                        modifier = Modifier
+                            .heightIn(max = MilaTokens.Space.dp280)
+                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = MilaTokens.Space.dp6, vertical = MilaTokens.Space.dp4)
                     ) {
                         suggestions.forEach { suggestion ->
@@ -4199,7 +4201,7 @@ private fun ScriptsScreen(controller: BrowserController) {
         }
         if (controller.isScriptEditorOpen) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp12)
             ) {
                 OutlinedTextField(
@@ -4356,7 +4358,11 @@ private fun ScriptsScreen(controller: BrowserController) {
                 if (scopedScripts.isEmpty()) {
                     EmptyState("No user scripts", "Write or import a script", Icons.Default.Code) { controller.openScriptEditor(null) }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = MilaTokens.Space.dp24)) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = MilaTokens.Space.dp24)
+                    ) {
                         items(scopedScripts, key = { it.id }) { script ->
                             val scopeValid = isValidUserScriptMatchPattern(script.matchPattern)
                             PageListRow(
@@ -4586,7 +4592,10 @@ private fun BookmarksScreen(controller: BrowserController) {
         } else if (orderedVisible.isEmpty()) {
             EmptyState("No matching bookmarks", "Try another folder or search term", Icons.Default.Search)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)
+            ) {
                 items(orderedVisible, key = { it.id }) { item ->
                     var menuExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
                     PageListRow(
@@ -5099,7 +5108,10 @@ private fun ReadingListScreen(controller: BrowserController) {
         if (pages.isEmpty()) {
             EmptyState("No offline articles", "Use Save offline from the browser tools on a readable page", Icons.Default.Article)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)
+            ) {
                 items(pages, key = { it.id }) { page ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
@@ -5586,6 +5598,7 @@ private fun DownloadsScreen(controller: BrowserController) {
             }
         } else {
             LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = MilaTokens.Space.dp24)
             ) {
@@ -6109,7 +6122,7 @@ private fun BrowserMenuSheet(
         if (openedFromProfiles) {
             Column(
                 Modifier.fillMaxWidth()
-                    .heightIn(max = MilaTokens.Space.dp430)
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
                 ProfileMoreToolsContent(controller, onNavigateToScreen)
@@ -6117,7 +6130,7 @@ private fun BrowserMenuSheet(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = MilaTokens.Space.dp160),
-                modifier = Modifier.fillMaxWidth().heightIn(max = MilaTokens.Space.dp430),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
                 horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8),
                 verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = MilaTokens.Space.dp6)
@@ -8008,7 +8021,11 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
 private fun SiteInfoSheet(controller: BrowserController) {
     val url = controller.activeTab?.url.orEmpty()
     val secure = url.startsWith("https://")
-    Column(Modifier.fillMaxWidth().padding(horizontal = MilaTokens.Space.dp20).padding(bottom = MilaTokens.Space.dp28), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp12)) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = MilaTokens.Space.dp20).padding(bottom = MilaTokens.Space.dp28),
+        verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp12)
+    ) {
         Text("Site information", fontSize = MilaTokens.Type.display, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             MilaIconOrb(
