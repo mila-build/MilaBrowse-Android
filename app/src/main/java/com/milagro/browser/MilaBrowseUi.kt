@@ -1345,7 +1345,7 @@ private fun MilaErrorPageOverlay(
         Modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .pointerInput(Unit) {
-                detectTapGestures(onTap = { })
+                detectTapGestures(onTap = { }, onLongPress = { })
             }
     ) {
         Column(
@@ -1469,6 +1469,11 @@ private fun BrowserScreen(controller: BrowserController) {
     }
     LaunchedEffect(pullRefreshEnabled) {
         pullIndicatorState.updateDistanceFraction(0f)
+    }
+    // Home replaces the active document with about:blank. Make sure the
+    // omnibox editor cannot stay active and hide the New Tab surface.
+    LaunchedEffect(tab?.url) {
+        if (tab?.url == "about:blank") addressEditing = false
     }
 
     DisposableEffect(controller) {
