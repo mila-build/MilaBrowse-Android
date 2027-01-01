@@ -95,9 +95,9 @@ internal fun MilaPillAction(
     )
     Surface(
         modifier = modifier
+            .then(maxWidth?.let { Modifier.widthIn(max = it) } ?: Modifier)
             .fillMaxWidth()
             .height(chipHeight)
-            .then(maxWidth?.let { Modifier.widthIn(max = it) } ?: Modifier)
             .clip(CircleShape)
             .milaButtonAction(
                 accessibilityLabel,

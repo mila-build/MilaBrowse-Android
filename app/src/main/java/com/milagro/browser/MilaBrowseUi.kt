@@ -783,10 +783,17 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     } else {
         MilaFastSheetMotionScheme
     }
-    // Material animates the sheet away when the controller changes the sheet.
+    // Mila's modal sheets are never dismissed by tapping the scrim, swiping
+    // them down or their accessibility dismiss action: only the in-app back
+    // arrows, explicit sheet actions and Android system Back leave a sheet.
+    // Material still animates the sheet away when the controller changes the
+    // sheet, so veto SheetValue.Hidden unless this host requested the hide.
+    var sheetHideRequests by remember { mutableIntStateOf(0) }
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { true }
+        confirmValueChange = { value ->
+            value != SheetValue.Hidden || sheetHideRequests > 0
+        }
     )
     val modalSheetRequested = controller.sheet != MilaSheet.NONE &&
         controller.sheet != MilaSheet.PAGE_CONTEXT_MENU
@@ -797,7 +804,12 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         } else if (keepModalSheetMounted) {
             // Keep the modal composed until its exit transition completes.
             // Directly removing ModalBottomSheet on sheet = NONE skips this motion.
-            sheetState.hide()
+            sheetHideRequests += 1
+            try {
+                sheetState.hide()
+            } finally {
+                sheetHideRequests -= 1
+            }
             keepModalSheetMounted = false
         }
     }
@@ -817,8 +829,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         // old sheet composed only for its exit motion; the action never waits for it.
         controller.navigateToScreen(destination)
         sheetScope.launch {
-            if (sheetState.isVisible) sheetState.hide()
-            suppressToolsSheetReturn = false
+            try {
+                sheetHideRequests += 1
+                if (sheetState.isVisible) sheetState.hide()
+            } finally {
+                sheetHideRequests -= 1
+                suppressToolsSheetReturn = false
+            }
         }
     }
     var previousSheet by remember { mutableStateOf(controller.sheet) }
@@ -1147,21 +1164,13 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
             ModalBottomSheet(
                 onDismissRequest = {
-                    // A swipe down, scrim tap or accessibility dismiss runs the
-                    // same cleanup as Back: deny a pending site permission,
-                    // cancel close-tab/profile editor, or return Tools to its parent.
-                    controller.dismissSheetFromUserGesture()
-                    // Some sheets return to another sheet (Tools -> Profiles,
-                    // cancel editor or close-tab -> Profiles). Show that sheet again.
-                    if (controller.sheet != MilaSheet.NONE &&
-                        controller.sheet != MilaSheet.PAGE_CONTEXT_MENU
-                    ) {
-                        sheetScope.launch { sheetState.show() }
-                    }
+                    // Scrim taps, drags and accessibility dismissal are vetoed
+                    // through confirmValueChange; Android system Back uses the
+                    // controller from SharedSheetContent instead.
                 },
                 sheetState = sheetState,
-                sheetGesturesEnabled = true,
-                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false, shouldDismissOnClickOutside = true),
+                sheetGesturesEnabled = false,
+                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
                 contentWindowInsets = { WindowInsets.navigationBars },
                 containerColor = overlayScheme.surface,
                 contentColor = overlayScheme.onSurface,
@@ -1276,7 +1285,7 @@ private fun MilaFloatingFeedback(
     onDismiss: (() -> Unit)? = null
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth().widthIn(max = MilaTokens.Space.dp356),
+        modifier = Modifier.widthIn(max = MilaTokens.Space.dp356).fillMaxWidth(),
         shape = milaCorner(MilaTokens.Space.dp18),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = MilaTokens.Space.dp4,
@@ -1343,13 +1352,15 @@ private fun MilaErrorPageOverlay(
 ) {
     Box(
         Modifier.fillMaxSize()
+            .zIndex(2f)
             .background(MaterialTheme.colorScheme.background)
             .pointerInput(Unit) {
                 detectTapGestures(onTap = { }, onLongPress = { })
             }
     ) {
         Column(
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier.align(Alignment.Center).fillMaxWidth()
+                .padding(horizontal = MilaTokens.Space.dp24),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)
         ) {
@@ -1365,19 +1376,22 @@ private fun MilaErrorPageOverlay(
                 fontSize = MilaTokens.Type.title,
                 lineHeight = MilaTokens.Type.title,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             Text(
                 errorCopy.message,
                 fontSize = MilaTokens.Type.bodySmall,
                 lineHeight = MilaTokens.Type.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             Text(
                 errorCopy.code,
                 fontSize = MilaTokens.Type.microPlus,
                 lineHeight = MilaTokens.Type.microPlus,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8),
@@ -1467,7 +1481,7 @@ private fun BrowserScreen(controller: BrowserController) {
     LaunchedEffect(reducedMotionEnabled) {
         pullIndicatorState.setReducedMotionEnabled(reducedMotionEnabled)
     }
-    LaunchedEffect(pullRefreshEnabled) {
+    LaunchedEffect(tab?.id, pullRefreshEnabled) {
         pullIndicatorState.updateDistanceFraction(0f)
     }
     // Home replaces the active document with about:blank. Make sure the
@@ -1493,7 +1507,7 @@ private fun BrowserScreen(controller: BrowserController) {
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (isBrowserScreen && !isNewTab && (toolbarOnTop || splitToolbar)) {
-            key("browser-toolbar") {
+            key(tab?.id ?: "no-active-tab") {
                 AddressToolbar(
                     controller = controller,
                     editingAddress = addressEditing,
@@ -1587,7 +1601,7 @@ private fun BrowserScreen(controller: BrowserController) {
         }
 
         if (isBrowserScreen && !isNewTab && toolbarOnBottom) {
-            key("browser-toolbar") {
+            key(tab?.id ?: "no-active-tab") {
                 AddressToolbar(
                     controller = controller,
                     editingAddress = addressEditing,

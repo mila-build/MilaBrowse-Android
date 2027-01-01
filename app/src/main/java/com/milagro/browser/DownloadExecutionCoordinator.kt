@@ -281,10 +281,14 @@ class DownloadNotificationActionReceiver : BroadcastReceiver() {
         val downloadId = intent.getIntExtra(DownloadExecutionCoordinator.EXTRA_DOWNLOAD_ID, 0)
         val action = intent.action ?: return
         val pendingResult = goAsync()
-        val targetProfileIds = if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) {
+        // A multi-profile notification can name one transfer while omitting its
+        // profile, so every active queue must be offered the action.
+        val targetProfileIds = if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS ||
+            requestedProfileId == null
+        ) {
             profileIds
         } else {
-            listOfNotNull(requestedProfileId)
+            listOf(requestedProfileId)
         }
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
