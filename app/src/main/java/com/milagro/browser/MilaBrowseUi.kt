@@ -3129,9 +3129,9 @@ private fun ProfileEditorSheet(controller: BrowserController) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
+                .heightIn(max = MilaTokens.Layout.Profile.editorMaxHeight)
                 .then(if (LocalMilaAnimationsEnabled.current) Modifier.animateContentSize(
-                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 280f)
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f)
                 ) else Modifier)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.editorSectionGap)
@@ -3233,7 +3233,17 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        if (expandedProfilePicker == "icons") {
+        MilaAnimatedVisibility(
+            visible = expandedProfilePicker == "icons",
+            enter = expandVertically(
+                expandFrom = Alignment.Top,
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = MilaTokens.Motion.springStiffness)
+            ) + fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)),
+            exit = shrinkVertically(
+                shrinkTowards = Alignment.Top,
+                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
                 color = profileAccent.copy(alpha = 0.055f),
@@ -3276,7 +3286,17 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        if (expandedProfilePicker == "pill-gradient") {
+        MilaAnimatedVisibility(
+            visible = expandedProfilePicker == "pill-gradient",
+            enter = expandVertically(
+                expandFrom = Alignment.Top,
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = MilaTokens.Motion.springStiffness)
+            ) + fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)),
+            exit = shrinkVertically(
+                shrinkTowards = Alignment.Top,
+                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = milaCorner(MilaTokens.Space.dp14),
@@ -3363,7 +3383,17 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        if (expandedProfilePicker == "colors") {
+        MilaAnimatedVisibility(
+            visible = expandedProfilePicker == "colors",
+            enter = expandVertically(
+                expandFrom = Alignment.Top,
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = MilaTokens.Motion.springStiffness)
+            ) + fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)),
+            exit = shrinkVertically(
+                shrinkTowards = Alignment.Top,
+                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
                 color = profileAccent.copy(alpha = 0.055f),
