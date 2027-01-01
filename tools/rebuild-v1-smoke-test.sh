@@ -3613,7 +3613,7 @@ assert_not_black_screen "$OUT/settings-clear-data.png" "Mila-styled clear browsi
 tap_node "$OUT/settings-clear-data.xml" text "Cancel"
 wait_for_ui_text "Safe Browsing" "settings-privacy-after-cancel"
 dump_ui "/data/local/tmp/mila-settings-privacy-after-cancel.xml" "$OUT/settings-privacy-after-cancel.xml"
-tap_node "$OUT/settings-privacy-after-cancel.xml" text "Privacy & security"
+tap_node "$OUT/settings-privacy-after-cancel.xml" desc-prefix "Privacy & security"
 sleep 0.4
 dump_ui "/data/local/tmp/mila-settings-privacy-collapsed.xml" "$OUT/settings-privacy-collapsed.xml"
 if grep -Fq 'text="Safe Browsing"' "$OUT/settings-privacy-collapsed.xml"; then
