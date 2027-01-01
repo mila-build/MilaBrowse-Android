@@ -22,30 +22,16 @@ jobs:
       - name: Build unsigned release APK
         run: ./gradlew assembleRelease
 
-      - name: Generate random keystore on Buddy Linux
+      - name: Generate random keystore and sign APK
         run: |
-          # Generate a random keystore file using keytool
-          KEYSTORE_FILE="/tmp/mila-workflow-keystore-${GITHUB_RUN_ID}.jks"
+          KEYSTORE_FILE=$(mktemp /tmp/mila.keystore.XXXXXX)
           KEY_ALIAS=mila
-          KEY_PASSWORD=android123
-          keytool -genkeypair -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 3555 -storepass "$KEY_PASSWORD" -keypass "$KEY_PASSWORD" -dname "cn=mila, o=test" 2>/dev/null
+          KEY_PASSWORD=$(head -c 32 /dev/urandom | base64)
+          # Generate valid keystore with keytool
+          keytool -genkey -v -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 9125 -storepass "$KEY_PASSWORD" -keypass "$KEY_PASSWORD" -dname "CN=Mila Browse, O=Test, C=US" >/dev/null 2>&1
           echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> $GITHUB_ENV
           echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
           echo "KEY_PASSWORD=$KEY_PASSWORD" >> $GITHUB_ENV
-
-      - name: Copy keystore to workspace
-        run: cp "$KEYSTORE_FILE" .
-
-      - name: Sign release APK with random key
-        run: |
-          SIGNED_APK=app/build/outputs/apk/release/app-release-unsigned.apk
-          apksigner sign --ks "$KEYSTORE_FILE" --ks-pass pass:"$KEY_PASSWORD" --ks-key-alias "$KEY_ALIAS" --out app/build/outputs/apk/release/app-release.apk "$SIGNED_APK"
-          SIGNED_SIZE=$(stat -c%s app/build/outputs/apk/release/app-release.apk)
-          UNSIGNED_SIZE=$(stat -c%s "$SIGNED_APK")
-          echo "Signed APK size: $SIGNED_SIZE bytes"
-          echo "Unsigned size: $UNSIGNED_SIZE bytes"
-          echo "SIGNED_SIZE=$SIGNED_SIZE" >> $GITHUB_ENV
-          echo "UNSIGNED_SIZE=$UNSIGNED_SIZE" >> $GITHUB_ENV
 
       - name: Sign release APK with random key
         run: |
