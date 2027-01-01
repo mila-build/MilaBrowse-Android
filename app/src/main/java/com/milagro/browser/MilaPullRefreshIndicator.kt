@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -203,24 +202,6 @@ internal const val MILA_PULL_REFRESH_INDICATOR_SIZE_DP = 52f
 internal fun milaPullRefreshIndicatorOffsetDp(progress: Float): Float =
     10f + 38f * progress.coerceIn(0f, 1f)
 
-/**
- * Radius of the rotating Play-style morph contour at [angle]. Shape 0 is a
- * circle, 1 a squircle (rounded square) and 2 a four-point star. Every shape
- * stays inside the same circle so only the outline bends, never the footprint.
- */
-private fun milaPullRefreshShapeRadius(shape: Int, angle: Double): Float = when (shape % 3) {
-    1 -> {
-        val c = kotlin.math.abs(cos(angle))
-        val s = kotlin.math.abs(sin(angle))
-        ((c * c * c * c + s * s * s * s).pow(-0.25) / 1.1892071).toFloat()
-    }
-    2 -> {
-        val lobe = kotlin.math.abs(cos(angle * 2.0)).toFloat()
-        0.72f + 0.28f * lobe * lobe
-    }
-    else -> 1f
-}
-
 @Composable
 internal fun MilaPullRefreshMorphIndicator(
     state: MilaPullRefreshIndicatorState,
@@ -232,34 +213,15 @@ internal fun MilaPullRefreshMorphIndicator(
 ) {
     val density = LocalDensity.current.density
     val rotation = remember { Animatable(0f) }
-    val shapePhase = remember { Animatable(0f) }
     LaunchedEffect(isRefreshing, reducedMotionEnabled) {
         rotation.snapTo(0f)
-        shapePhase.snapTo(0f)
         if (isRefreshing && !reducedMotionEnabled) {
-            launch {
-                while (isActive) {
-                    rotation.animateTo(
-                        targetValue = 360f,
-                        animationSpec = tween(durationMillis = 750, easing = LinearEasing)
-                    )
-                    rotation.snapTo(0f)
-                }
-            }
             while (isActive) {
-                shapePhase.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
+                rotation.animateTo(
+                    targetValue = 360f,
+                    animationSpec = tween(durationMillis = 800, easing = LinearEasing)
                 )
-                shapePhase.animateTo(
-                    targetValue = 2f,
-                    animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
-                )
-                shapePhase.animateTo(
-                    targetValue = 3f,
-                    animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
-                )
-                shapePhase.snapTo(0f)
+                rotation.snapTo(0f)
             }
         }
     }
@@ -295,37 +257,25 @@ internal fun MilaPullRefreshMorphIndicator(
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = 15.dp.toPx()
             val strokeWidth = 3.4.dp.toPx()
-
-            // No backing plate: the morph outline floats directly over the page.
+            val plateRadius = radius + 10.dp.toPx()
+            // Soft floating plate keeps the pull indicator readable on any page.
+            drawCircle(color = surface.copy(alpha = 0.94f), radius = plateRadius, center = center)
+            drawCircle(
+                color = accent.copy(alpha = 0.16f),
+                radius = plateRadius,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
             if (isRefreshing) {
-                val phase = shapePhase.value.coerceIn(0f, 3f)
-                val shapeA = phase.toInt().coerceIn(0, 2)
-                val shapeB = (shapeA + 1).coerceAtMost(3)
-                val blend = phase - shapeA
-                val smooth = blend * blend * (3f - 2f * blend)
                 rotate(rotation.value, pivot = center) {
-                    val path = Path()
-                    val sampleCount = 72
-                    for (index in 0..sampleCount) {
-                        val theta = (index / sampleCount.toFloat()) * (Math.PI * 2.0)
-                        val from = milaPullRefreshShapeRadius(shapeA, theta)
-                        val to = milaPullRefreshShapeRadius(shapeB, theta)
-                        val r = radius * (from + (to - from) * smooth)
-                        val point = Offset(
-                            center.x + cos(theta).toFloat() * r,
-                            center.y + sin(theta).toFloat() * r
-                        )
-                        if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
-                    }
-                    path.close()
-                    drawPath(
-                        path = path,
+                    drawArc(
                         color = accent,
-                        style = Stroke(
-                            width = strokeWidth,
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
+                        startAngle = -90f,
+                        sweepAngle = 255f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - radius, center.y - radius),
+                        size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                     )
                 }
                 return@Canvas

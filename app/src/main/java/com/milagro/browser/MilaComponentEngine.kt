@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -312,11 +313,25 @@ internal fun MilaDialogSurface(
         contentColor = contentColor,
         border = BorderStroke(
             MilaTokens.Layout.Dialog.borderWidth,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.74f)
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
         ),
-        tonalElevation = MilaTokens.Layout.Dialog.elevation
+        shadowElevation = MilaTokens.Layout.Dialog.elevation,
+        tonalElevation = MilaTokens.Space.dp0
     ) {
-        content()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.055f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        ) {
+            content()
+        }
     }
 }
 

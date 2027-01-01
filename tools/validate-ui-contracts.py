@@ -415,12 +415,12 @@ if (
     "horizontalArrangement = Arrangement.Center" not in compact_navigation
     or "verticalAlignment = Alignment.CenterVertically" not in compact_navigation
     or "heightIn(min = MilaTokens.Space.dp42)" not in compact_navigation
-    or "MilaPillAction(" not in context_actions
-    or "height = MilaTokens.Control.compactActionHeight" not in context_actions
+    or "MilaIconOrb(" not in context_actions
+    or "heightIn(min = MilaTokens.Space.dp44)" not in context_actions
     or "horizontalArrangement = Arrangement.Center" not in component_engine
     or "verticalAlignment = Alignment.CenterVertically" not in component_engine
 ):
-    raise SystemExit("Navigation actions and compact context-menu actions must use centered icon/label groups and the shared compact hit-area control.")
+    raise SystemExit("Navigation actions and context-menu rows must use centered icon/label groups, the shared icon orb and readable soft row controls.")
 if "MilaIconOrb(" not in site_info or "MilaIconOrb(" not in site_permission:
     raise SystemExit("Site information and permission content must use the shared refraction well.")
 profile_manager_action = section(
@@ -764,8 +764,8 @@ dialog_component = section("private fun MilaCompactDialog(", "\nprivate fun prof
 if (
     "shape: androidx.compose.ui.graphics.Shape = milaCorner(MilaTokens.Layout.Dialog.cornerRadius)" not in dialog_component
     or "val cornerRadius = MilaTokens.Space.dp24" not in design_system
-    or "val verticalPadding = MilaTokens.Space.dp10" not in design_system
-    or "val contentGap = MilaTokens.Space.dp8" not in design_system
+    or "val verticalPadding = MilaTokens.Space.dp16" not in design_system
+    or "val contentGap = MilaTokens.Space.dp10" not in design_system
     or "HorizontalDivider(" not in dialog_component
     or 'contentDescription = "Done"' in dialog_component
     or "dismissButton?.invoke()" not in dialog_component
@@ -1298,7 +1298,7 @@ if (
 
 if (
     "internal fun MilaProfileChip(" not in component_engine
-    or "MilaPillAction(" not in section("private fun ContextMenuActionRow(", "private fun SiteInfoSheet(")
+    or "MilaIconOrb(" not in section("private fun ContextMenuActionRow(", "private fun SiteInfoSheet(")
     or "MilaPillAction(" in section("private fun ProfileEditorPickerPill(", "private fun TabGroupBadge(")
     or "MilaPillAction(" in section("private fun ProfileToolActionRow(", "private fun CompactNavigationAction(")
     or "MilaPillAction(" in section("private fun ToolIconAction(", "private fun ProfileManagerActionButton(")
@@ -1360,26 +1360,26 @@ context_menu_popup = section(
 if (
     "object ContextMenu {" in design_system
     or "MilaTokens.Layout.ContextMenu" in context_menu_popup + context_menu + context_menu_actions
-    or "MilaTokens.Space.dp220" not in context_menu_popup
-    or "MilaTokens.Control.compactActionHeight" not in context_menu
-    or "MilaTokens.Control.compactActionIconSize" not in context_menu
-    or "MilaTokens.Control.compactActionHeight" not in context_menu_actions
-    or "MilaTokens.Control.compactActionIconSize" not in context_menu_actions
-    or "MilaTokens.Control.compactActionHorizontalPadding" not in context_menu + context_menu_actions
-    or "MilaTokens.Control.compactActionIconGap" not in context_menu + context_menu_actions
+    or "MilaTokens.Space.dp280" not in context_menu_popup
+    or "milaCorner(MilaTokens.Space.dp22)" not in context_menu_popup
+    or "MilaIconOrb(" not in context_menu
+    or "MilaIconOrb(" not in context_menu_actions
+    or "MilaPillAction(" not in context_menu
+    or "HorizontalDivider(" not in context_menu
+    or "heightIn(min = MilaTokens.Space.dp44)" not in context_menu_actions
     or 'if (showMoreActions) "Less" else "More"' not in context_menu
-    or "actions.chunked(3)" not in context_menu_actions
-    or "repeat(3 - rowActions.size)" not in context_menu_actions
+    or "actions.forEach { action ->" not in context_menu_actions
     or "MilaTokens.Space.dp48" in context_menu_actions
+    or "previewTarget.orEmpty()" in context_menu
     or 'contentDescription = "Mila compact page context menu"' not in context_menu_popup
     or "node_dimensions" not in feature_smoke_test
-    or "POPUP_WIDTH_DP > 224 || POPUP_HEIGHT_DP > 136" not in feature_smoke_test
+    or "POPUP_WIDTH_DP > 304 || POPUP_HEIGHT_DP > 380" not in feature_smoke_test
     or 'wait_for_text "More" page-context-menu-open 5' not in feature_smoke_test
     or 'tap_text "More" page-context-menu-show-more' not in feature_smoke_test
     or 'wait_for_text "Download" page-context-menu-expanded 5' not in feature_smoke_test
     or 'wait_for_text "Less" page-context-menu-expanded 5' not in feature_smoke_test
 ):
-    raise SystemExit("The anchored page context menu must use shared compact control tokens, progressive action disclosure, and verified compact bounds.")
+    raise SystemExit("The anchored page context menu must use soft readable rows, shared icon orbs, progressive action disclosure, and verified bounds.")
 
 if (
     "cachedLongPressEditable) return@setOnLongClickListener false" not in controller

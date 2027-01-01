@@ -161,7 +161,7 @@ internal class MilaPullRefreshPageProbe {
         allowsViewportRefresh = false
     }
 
-    fun blocksRefresh(): Boolean = !hasBoundaryReport || !allowsViewportRefresh
+    fun blocksRefresh(): Boolean = hasBoundaryReport && !allowsViewportRefresh
 }
 
 private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
@@ -457,6 +457,7 @@ class BrowserController(
     data class PendingDownloadConfirmation(
         val tabId: String,
         val url: String,
+        val title: String,
         val userAgent: String?,
         val disposition: String?,
         val mimeType: String?
@@ -5724,9 +5725,13 @@ class BrowserController(
             return
         }
         // Ask the user to accept or reject before starting any download.
+        val downloadTitle = resolveDownloadFileName(url, disposition, mimeType)
+            .takeIf { it.isNotBlank() && it != "download" }
+            ?: fallbackPageTitle(url)
         pendingDownloadConfirmation = PendingDownloadConfirmation(
             tabId = tabId,
             url = url,
+            title = downloadTitle,
             userAgent = userAgent,
             disposition = disposition,
             mimeType = mimeType

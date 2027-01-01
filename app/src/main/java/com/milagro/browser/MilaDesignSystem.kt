@@ -210,25 +210,25 @@ internal object MilaTokens {
     object Dialog {
         val maxWidth = MilaTokens.Space.dp360
         val maxContentHeight = MilaTokens.Space.dp420
-        val horizontalPadding = MilaTokens.Space.dp18
-        val verticalPadding = MilaTokens.Space.dp10
-        val contentGap = MilaTokens.Space.dp8
-        val headerGap = MilaTokens.Space.dp8
-        val footerGap = MilaTokens.Space.dp10
+        val horizontalPadding = MilaTokens.Space.dp20
+        val verticalPadding = MilaTokens.Space.dp16
+        val contentGap = MilaTokens.Space.dp10
+        val headerGap = MilaTokens.Space.dp10
+        val footerGap = MilaTokens.Space.dp12
         val cornerRadius = MilaTokens.Space.dp24
         val buttonGap = MilaTokens.Space.dp8
-        val dismissActionSize = MilaTokens.Space.dp32
-        val headerIconSize = MilaTokens.Space.dp38
-        val headerIconGlyphSize = MilaTokens.Space.dp18
+        val dismissActionSize = MilaTokens.Space.dp40
+        val headerIconSize = MilaTokens.Space.dp40
+        val headerIconGlyphSize = MilaTokens.Space.dp19
         val optionHeight = MilaTokens.Space.dp50
-        val optionCornerRadius = MilaTokens.Space.dp14
-        val optionHorizontalPadding = MilaTokens.Space.dp10
-        val optionVerticalPadding = MilaTokens.Space.dp6
+        val optionCornerRadius = MilaTokens.Space.dp16
+        val optionHorizontalPadding = MilaTokens.Space.dp12
+        val optionVerticalPadding = MilaTokens.Space.dp7
         val optionContentGap = MilaTokens.Space.dp10
         val optionIconSize = MilaTokens.Space.dp30
         val optionIconGlyphSize = MilaTokens.Space.dp15
-        val borderWidth = MilaTokens.Space.dp0_9
-        val elevation = MilaTokens.Space.dp4
+        val borderWidth = MilaTokens.Space.dp0_8
+        val elevation = MilaTokens.Space.dp2
     }
     object Omnibox {
         val searchHeight = MilaTokens.Space.dp56

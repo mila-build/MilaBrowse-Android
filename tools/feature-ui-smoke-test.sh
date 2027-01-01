@@ -621,8 +621,8 @@ fi
 POPUP_WIDTH_DP=$((POPUP_WIDTH_PX * 160 / DENSITY_DPI))
 POPUP_HEIGHT_DP=$((POPUP_HEIGHT_PX * 160 / DENSITY_DPI))
 echo "Compact context menu bounds: ${POPUP_WIDTH_DP}dp x ${POPUP_HEIGHT_DP}dp"
-if (( POPUP_WIDTH_DP > 224 || POPUP_HEIGHT_DP > 136 )); then
-  echo "The long-press menu exceeds its compact bounds."
+if (( POPUP_WIDTH_DP > 304 || POPUP_HEIGHT_DP > 380 )); then
+  echo "The long-press menu exceeds its soft card bounds."
   cat "$OUT/page-context-menu-open.xml"
   exit 1
 fi
