@@ -27,7 +27,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -3711,7 +3710,7 @@ private fun SettingsScreen(controller: BrowserController) {
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = MilaTokens.Layout.Settings.screenInset)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = MilaTokens.Layout.Settings.screenInset)) {
         ScreenHeader(
             title = "Settings",
             subtitle = "Five focused areas for browser settings, plus About.",
@@ -7886,14 +7885,7 @@ private fun SharedSheetContent(
                                 ),
                                 targetOffsetY = { height -> height / 4 }
                             ))
-                ).using(
-                    SizeTransform(clip = false) { _, _ ->
-                        tween(
-                            durationMillis = MilaTokens.Motion.transition.coerceAtMost(180),
-                            easing = FastOutSlowInEasing
-                        )
-                    }
-                )
+                ).using(sizeTransform = null)
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
             }
