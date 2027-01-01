@@ -1166,7 +1166,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 },
                 sheetState = sheetState,
                 sheetGesturesEnabled = true,
-                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false, shouldDismissOnClickOutside = true),
+                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true, shouldDismissOnClickOutside = true),
                 contentWindowInsets = { WindowInsets.navigationBars },
                 containerColor = overlayScheme.surface,
                 contentColor = overlayScheme.onSurface,
@@ -1915,6 +1915,7 @@ private fun AddressToolbar(
     val addressInput = remember(tab.id) {
         EditText(context).apply {
             setSingleLine(true)
+            setHorizontallyScrolling(true)
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_URI or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -3710,7 +3711,7 @@ private fun SettingsScreen(controller: BrowserController) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = MilaTokens.Layout.Settings.screenInset)) {
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = MilaTokens.Layout.Settings.screenInset)) {
         ScreenHeader(
             title = "Settings",
             subtitle = "Five focused areas for browser settings, plus About.",
@@ -3999,35 +4000,46 @@ private fun SettingsScreen(controller: BrowserController) {
                             )
                         }
                     }
-                    var showDonate by remember { mutableStateOf(false) }
-                    SettingAction("Donate", null, Icons.Default.HelpOutline) { showDonate = true }
-                    if (showDonate) {
-                        MilaCompactDialog(
-                            onDismissRequest = { showDonate = false },
-                            title = { Text("Donate") },
-                            confirmButton = {},
-                            text = {
-                                val donateContext = LocalContext.current
-                                Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)) {
-                                    Text("Any amount is welcome.", fontSize = MilaTokens.Type.label)
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)
-                                    ) {
-                                        Text(
-                                            "0x8A7cCD42cc151d0D62933B7f29A9e85082E54c2c",
-                                            fontSize = MilaTokens.Type.microPlus,
-                                            modifier = Modifier.weight(1f)
+                    val donateContext = LocalContext.current
+                    var donateExpanded by remember { mutableStateOf(false) }
+                    Column(Modifier.fillMaxWidth().animateContentSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+                                .border(MilaTokens.Space.dp0_6, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f), CircleShape)
+                                .clickable { donateExpanded = !donateExpanded }
+                                .padding(horizontal = MilaTokens.Space.dp10, vertical = MilaTokens.Space.dp5),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)
+                        ) {
+                            MilaIconOrb(Icons.Default.Favorite, tint = LocalMilaProfileAccent.current, size = MilaTokens.Space.dp29, iconSize = MilaTokens.Space.dp16)
+                            Text("Donate", fontSize = MilaTokens.Type.label, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { controller.notifyToast("Any amount is welcome") }, modifier = Modifier.size(MilaTokens.Space.dp30)) {
+                                Icon(Icons.Default.HelpOutline, contentDescription = "Donate guide", modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17)))
+                            }
+                        }
+                        if (donateExpanded) {
+                            Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6), modifier = Modifier.padding(top = MilaTokens.Space.dp6, start = MilaTokens.Space.dp6, end = MilaTokens.Space.dp6)) {
+                                Text("Any amount is welcome.", fontSize = MilaTokens.Type.label)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)
+                                ) {
+                                    Text(
+                                        "0x8A7cCD42cc151d0D62933B7f29A9e85082E54c2c",
+                                        fontSize = MilaTokens.Type.microPlus,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(onClick = {
+                                        val clipboard = donateContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(
+                                            ClipData.newPlainText("EVM address", "0x8A7cCD42cc151d0D62933B7f29A9e85082E54c2c")
                                         )
-                                        IconButton(onClick = {
-                                            val clipboard = donateContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            clipboard.setPrimaryClip(
-                                                ClipData.newPlainText("EVM address", "0x8A7cCD42cc151d0D62933B7f29A9e85082E54c2c")
-                                            )
-                                            controller.notifyToast("Address copied")
-                                        }) {
-                                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy address")
-                                        }
+                                        controller.notifyToast("Address copied")
+                                    }) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy address")
                                     }
                                     IconButton(onClick = {
                                         runCatching {
@@ -4040,7 +4052,7 @@ private fun SettingsScreen(controller: BrowserController) {
                                     }
                                 }
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -6386,6 +6398,10 @@ private fun ProfileMoreToolsContent(
             Triple("Bookmark page", Icons.Default.BookmarkBorder) {
                 controller.sheet = MilaSheet.NONE
                 controller.addBookmark()
+            },
+            Triple("Save offline", Icons.Default.Save) {
+                controller.sheet = MilaSheet.NONE
+                controller.saveCurrentPageOffline()
             }
         )
         "Activity" -> buildList {
@@ -7845,13 +7861,8 @@ private fun SharedSheetContent(
     controller: BrowserController,
     onNavigateToScreen: (MilaScreen) -> Unit
 ) {
-    // Android system Back follows the same sheet rules as the in-app back
-    // arrows: it denies a pending site-permission request and otherwise leaves
-    // or returns from the sheet through toolsExitDestination. Material's own
-    // sheet back handler is disabled so Back always reaches the controller.
-    BackHandler(enabled = controller.sheet != MilaSheet.NONE) {
-        controller.handleBack()
-    }
+    // Material's own sheet back handler drives predictive-back close animations;
+    // onDismissRequest runs the controller cleanup for the dismissed sheet.
     val animationsEnabled = LocalMilaAnimationsEnabled.current
     AnimatedContent(
         targetState = controller.sheet,

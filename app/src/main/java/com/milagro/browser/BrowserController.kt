@@ -550,7 +550,7 @@ class BrowserController(
      * animations (including back-to-home on API 36+) remain available.
      */
     val shouldInterceptSystemBack: Boolean
-        get() = sheet != MilaSheet.NONE ||
+        get() = sheet == MilaSheet.PAGE_CONTEXT_MENU ||
             screen != MilaScreen.BROWSER ||
             isScriptEditorOpen ||
             privateMode ||
