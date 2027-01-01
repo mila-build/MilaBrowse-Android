@@ -783,17 +783,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     } else {
         MilaFastSheetMotionScheme
     }
-    // Mila's modal sheets are never dismissed by tapping the scrim, swiping
-    // them down or their accessibility dismiss action: only the in-app back
-    // arrows, explicit sheet actions and Android system Back leave a sheet.
-    // Material still animates the sheet away when the controller changes the
-    // sheet, so veto SheetValue.Hidden unless this host requested the hide.
-    var sheetHideRequests by remember { mutableIntStateOf(0) }
+    // Material animates the sheet away when the controller changes the sheet.
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { value ->
-            value != SheetValue.Hidden || sheetHideRequests > 0
-        }
+        confirmValueChange = { true }
     )
     val modalSheetRequested = controller.sheet != MilaSheet.NONE &&
         controller.sheet != MilaSheet.PAGE_CONTEXT_MENU
@@ -804,12 +797,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         } else if (keepModalSheetMounted) {
             // Keep the modal composed until its exit transition completes.
             // Directly removing ModalBottomSheet on sheet = NONE skips this motion.
-            sheetHideRequests += 1
-            try {
-                sheetState.hide()
-            } finally {
-                sheetHideRequests -= 1
-            }
+            sheetState.hide()
             keepModalSheetMounted = false
         }
     }
@@ -829,13 +817,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         // old sheet composed only for its exit motion; the action never waits for it.
         controller.navigateToScreen(destination)
         sheetScope.launch {
-            try {
-                sheetHideRequests += 1
-                if (sheetState.isVisible) sheetState.hide()
-            } finally {
-                sheetHideRequests -= 1
-                suppressToolsSheetReturn = false
-            }
+            if (sheetState.isVisible) sheetState.hide()
+            suppressToolsSheetReturn = false
         }
     }
     var previousSheet by remember { mutableStateOf(controller.sheet) }
@@ -1164,13 +1147,21 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
             ModalBottomSheet(
                 onDismissRequest = {
-                    // Scrim taps, drags and accessibility dismissal are vetoed
-                    // through confirmValueChange; Android system Back uses the
-                    // controller from SharedSheetContent instead.
+                    // A swipe down, scrim tap or accessibility dismiss runs the
+                    // same cleanup as Back: deny a pending site permission,
+                    // cancel close-tab/profile editor, or return Tools to its parent.
+                    controller.dismissSheetFromUserGesture()
+                    // Some sheets return to another sheet (Tools -> Profiles,
+                    // cancel editor or close-tab -> Profiles). Show that sheet again.
+                    if (controller.sheet != MilaSheet.NONE &&
+                        controller.sheet != MilaSheet.PAGE_CONTEXT_MENU
+                    ) {
+                        sheetScope.launch { sheetState.show() }
+                    }
                 },
                 sheetState = sheetState,
-                sheetGesturesEnabled = false,
-                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+                sheetGesturesEnabled = true,
+                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false, shouldDismissOnClickOutside = true),
                 contentWindowInsets = { WindowInsets.navigationBars },
                 containerColor = overlayScheme.surface,
                 contentColor = overlayScheme.onSurface,

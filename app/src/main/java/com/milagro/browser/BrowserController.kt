@@ -3090,9 +3090,9 @@ class BrowserController(
     }
 
     /**
-     * Leaving a sheet from Android system Back or an in-app dismiss action runs
-     * the same cleanup: deny a pending site permission, cancel close-tab or
-     * profile editor, and return Tools panels to their parent sheet.
+     * Leaving a sheet by swipe down or scrim tap runs the same cleanup as Back:
+     * deny a pending site permission, cancel close-tab or profile editor, and
+     * return Tools panels to their parent sheet.
      */
     fun dismissSheetFromUserGesture() {
         if (sitePermissionDeniesOnSystemBack(sheet)) {
