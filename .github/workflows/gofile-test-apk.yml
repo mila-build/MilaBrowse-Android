@@ -28,7 +28,7 @@ jobs:
           KEY_ALIAS=mila
           KEY_PASSWORD=$(head -c 32 /dev/urandom | base64)
           # Generate valid keystore with keytool
-          keytool -genkey -v -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 9125 -storepass "$KEY_PASSWORD" -keypass "$KEY_PASSWORD" -dname "CN=Mila Browse, O=Test, C=US" >/dev/null 2>&1
+          keytool -genkey -v -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 9125 -storepass "$KEY_PASSWORD" -keypass "$KEY_PASSWORD" -dname "CN=Mila Browse, O=Test, C=US" >/tmp/keytool-output.txt 2>&1 || true
           echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> $GITHUB_ENV
           echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
           echo "KEY_PASSWORD=$KEY_PASSWORD" >> $GITHUB_ENV
