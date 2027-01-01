@@ -158,8 +158,8 @@ class WebViewMaterializationTest {
     }
 
     @Test
-    fun pullRefreshWaitsForPageBoundaryProbeWhenJavascriptIsEnabled() {
-        assertTrue(
+    fun pullRefreshAllowsTheNativeBoundaryBeforeTheProbeReportArrives() {
+        assertFalse(
             shouldBlockMilaPullRefresh(
                 childCanScrollUp = false, javascriptEnabled = true,
                 pageProbeAvailable = false, pageAllowsRefresh = false

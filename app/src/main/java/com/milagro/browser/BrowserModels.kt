@@ -44,7 +44,8 @@ internal fun shouldShowMilaFeedback(message: String, hasAction: Boolean = false)
         "renderer stopped",
         "sign in again",
         "update android system webview",
-        "no app can open"
+        "no app can open",
+        "default browser"
     ).any { marker -> value.contains(marker) }
 }
 
@@ -1450,3 +1451,96 @@ internal val profileIconKeys = listOf(
 
 internal fun downloadDisplayName(storedFileName: String, suppliedDisplayName: String? = null): String =
     com.milagro.browser.download.downloadDisplayName(storedFileName, suppliedDisplayName)
+
+internal data class MilaErrorPageCopy(
+    val title: String,
+    val message: String,
+    val code: String
+)
+
+private fun milaWebViewErrorCodeFromDescription(description: String?): String? {
+    if (description == null) return null
+    val index = description.indexOf("net::")
+    if (index < 0) return null
+    val rest = description.substring(index + "net::".length)
+    val end = rest.indexOf(':')
+    val code = if (end > 0) rest.substring(0, end) else rest
+    return if (code.startsWith("ERR_")) "net::$code" else null
+}
+
+internal fun milaWebViewErrorCodeName(description: String?, errorCode: Int?): String {
+    val fromDescription = milaWebViewErrorCodeFromDescription(description)
+    if (fromDescription != null) return fromDescription
+    val mapped = when (errorCode) {
+        android.webkit.WebViewClient.ERROR_HOST_LOOKUP -> "net::ERR_NAME_NOT_RESOLVED"
+        android.webkit.WebViewClient.ERROR_CONNECT -> "net::ERR_CONNECTION_REFUSED"
+        android.webkit.WebViewClient.ERROR_TIMEOUT -> "net::ERR_TIMED_OUT"
+        android.webkit.WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> "net::ERR_SSL_PROTOCOL_ERROR"
+        android.webkit.WebViewClient.ERROR_FILE -> "net::ERR_FILE"
+        android.webkit.WebViewClient.ERROR_FILE_NOT_FOUND -> "net::ERR_FILE_NOT_FOUND"
+        android.webkit.WebViewClient.ERROR_BAD_URL -> "net::ERR_INVALID_URL"
+        android.webkit.WebViewClient.ERROR_REDIRECT_LOOP -> "net::ERR_TOO_MANY_REDIRECTS"
+        android.webkit.WebViewClient.ERROR_UNSUPPORTED_SCHEME -> "net::ERR_UNKNOWN_URL_SCHEME"
+        else -> "net::ERR_UNKNOWN"
+    }
+    return mapped
+}
+
+internal fun milaErrorPageCopy(errorDescription: String?): MilaErrorPageCopy {
+    val code = milaWebViewErrorCodeName(errorDescription, null)
+    return when (code) {
+        "net::ERR_INTERNET_DISCONNECTED" ->
+            MilaErrorPageCopy(
+                title = "Webpage not available",
+                message = "Check your connection and try again.",
+                code = code
+            )
+        "net::ERR_NAME_NOT_RESOLVED" ->
+            MilaErrorPageCopy(
+                title = "Webpage not available",
+                message = "Check the address for typos, then try again.",
+                code = code
+            )
+        "net::ERR_CONNECTION_REFUSED", "net::ERR_ADDRESS_UNREACHABLE" ->
+            MilaErrorPageCopy(
+                title = "Webpage not available",
+                message = "The site refused the connection. Check your connection and try again.",
+                code = code
+            )
+        "net::ERR_TIMED_OUT" ->
+            MilaErrorPageCopy(
+                title = "Webpage not available",
+                message = "The site took too long to respond.",
+                code = code
+            )
+        "net::ERR_ABORTED" ->
+            MilaErrorPageCopy(
+                title = "Webpage not available",
+                message = "The page load was aborted.",
+                code = code
+            )
+        "net::ERR_BLOCKED_BY_RESPONSE" ->
+            MilaErrorPageCopy(
+                title = "Webpage not available",
+                message = "The site blocked the request.",
+                code = code
+            )
+        "net::ERR_FILE_NOT_FOUND", "net::ERR_FILE" ->
+            MilaErrorPageCopy(
+                title = "Webpage not available",
+                message = "The requested file could not be found.",
+                code = code
+            )
+        "net::ERR_INVALID_URL", "net::ERR_UNKNOWN_URL_SCHEME" ->
+            MilaErrorPageCopy(
+                title = "Webpage not available",
+                message = "The address isn't valid.",
+                code = code
+            )
+        else -> MilaErrorPageCopy(
+            title = "Webpage not available",
+            message = "This page couldn't be loaded.",
+            code = code
+        )
+    }
+}

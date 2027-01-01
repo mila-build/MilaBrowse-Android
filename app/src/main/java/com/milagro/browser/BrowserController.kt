@@ -4,7 +4,6 @@ package com.milagro.browser
 import android.app.role.RoleManager
 import android.media.AudioManager
 import android.media.ToneGenerator
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -97,7 +96,7 @@ private const val MAX_SAVED_WEBVIEW_TABS = 12
 private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
 private const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
 private const val TAB_PERSIST_DEBOUNCE_MILLIS = 160L
-private const val CHROME_PULL_TO_REFRESH_SCROLL_COOL_OFF_MILLIS = 600L
+private const val CHROME_PULL_TO_REFRESH_SCROLL_COOL_OFF_MILLIS = 180L
 private data class PendingBrowserUndo(
     val message: String,
     val undo: () -> Unit,
@@ -143,7 +142,7 @@ internal fun shouldBlockMilaPullRefresh(
     pageAllowsRefresh: Boolean,
     recentPageScroll: Boolean = false
 ): Boolean = recentPageScroll || childCanScrollUp ||
-    (javascriptEnabled && (!pageProbeAvailable || !pageAllowsRefresh))
+    (pageProbeAvailable && !pageAllowsRefresh)
 
 internal class MilaPullRefreshPageProbe {
     @Volatile private var hasBoundaryReport = false
@@ -330,6 +329,7 @@ class BrowserController(
     private var webViewCacheClearInProgress = false
     // Private downloads stay in this :private process and cache. Every regular
     // profile has its own persistent Mila Advanced Download Manager queue.
+    private val exportedDownloadIds = mutableSetOf<Long>()
     private val profileDownloadEngines = mutableMapOf<String, ProfileDownloadEngine>()
     private val profileDownloadEngineCreationJobs = mutableMapOf<String, Job>()
     private val pendingProfileDownloadEngineActions = mutableMapOf<String, MutableList<(ProfileDownloadEngine) -> Unit>>()
@@ -2856,9 +2856,11 @@ class BrowserController(
         if (pageRefreshActive) return true
         val view = webViews[tab.id] ?: return true
         val javascriptEnabled = runCatching { view.settings.javaScriptEnabled }.getOrDefault(false)
-        // Avoid touching the native scroll state on every pull gesture when JS is
-        // enabled; the in-page probe (or a recent scroll) decides instead.
-        val nativeCanScrollUp = if (javascriptEnabled) false else view.canScrollVertically(-1)
+        // Native WebView scroll state decides the first-frame answer, like Chrome's
+    // SwipeRefreshLayout. The JS boundary report only narrows the window
+    // when it has already answered; until then the native viewport is the
+    // authoritative boundary.
+        val nativeCanScrollUp = view.canScrollVertically(-1)
         val probe = pullRefreshPageProbes[tab.id]
         val lastScrollAt = lastPageScrollAt[tab.id]
         val recentlyConsumedScroll = lastScrollAt != null &&
@@ -2920,6 +2922,9 @@ class BrowserController(
                 refreshingPageTabIds.add(tab.id)
                 syncPageRefreshActive()
                 schedulePageRefreshStuckGuard(tab.id)
+                updateTab(tab.id) {
+                    it.copy(errorMessage = null)
+                }
                 view.reload()
             }
         } else {
@@ -3085,25 +3090,35 @@ class BrowserController(
         return true
     }
 
+    /**
+     * Leaving a sheet by swipe down or scrim tap runs the same cleanup as Back:
+     * deny a pending site permission, cancel close-tab or profile editor, and
+     * return Tools panels to their parent sheet.
+     */
+    fun dismissSheetFromUserGesture() {
+        if (sitePermissionDeniesOnSystemBack(sheet)) {
+            denySitePermission()
+            return
+        }
+        when (sheet) {
+            MilaSheet.PAGE_CONTEXT_MENU -> dismissPageContextMenu()
+            MilaSheet.CLOSE_TAB -> cancelCloseTab()
+            MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU ->
+                sheet = toolsExitDestination(sheet)
+            MilaSheet.PROFILE_EDITOR -> cancelProfileEditor()
+            MilaSheet.NONE -> Unit
+            else -> sheet = MilaSheet.NONE
+        }
+    }
+
     fun handleBack(): Boolean {
         if (isFullscreenVideo) {
             hideFullscreenVideo()
             return true
         }
-        if (sitePermissionDeniesOnSystemBack(sheet)) {
-            denySitePermission()
+        if (sheet != MilaSheet.NONE) {
+            dismissSheetFromUserGesture()
             return true
-        }
-        when (sheet) {
-            MilaSheet.PAGE_CONTEXT_MENU -> { dismissPageContextMenu(); return true }
-            MilaSheet.CLOSE_TAB -> { cancelCloseTab(); return true }
-            MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU -> {
-                sheet = toolsExitDestination(sheet)
-                return true
-            }
-            MilaSheet.PROFILE_EDITOR -> { cancelProfileEditor(); return true }
-            MilaSheet.NONE -> Unit
-            else -> { sheet = MilaSheet.NONE; return true }
         }
         if (screen == MilaScreen.SCRIPTS && isScriptEditorOpen) {
             isScriptEditorOpen = false
@@ -3843,7 +3858,16 @@ class BrowserController(
                         syncPageRefreshActive()
                     }
                     setTabPageProgress(tabId, 0)
-                    updateTab(tabId) { it.copy(loading = false, progress = 0, errorMessage = error.description?.toString() ?: "Page couldn't load") }
+                    updateTab(tabId) {
+                        it.copy(
+                            loading = false,
+                            progress = 0,
+                            errorMessage = milaWebViewErrorCodeName(
+                                error.description?.toString(),
+                                error.errorCode
+                            )
+                        )
+                    }
                 }
             }
 
@@ -5540,6 +5564,42 @@ class BrowserController(
         return runCatching { WebViewCompat.getProfile(view).getCookieManager() }.getOrNull()
     }
 
+    private fun exportCompletedProfileDownloads(records: List<DownloadRecord>) {
+        val toExport = records.filter { record ->
+            record.status == "Complete" && record.filePath != null &&
+                record.id !in exportedDownloadIds
+        }
+        if (toExport.isEmpty()) return
+        ioScope.launch {
+            for (record in toExport) {
+                val path = record.filePath ?: continue
+                try {
+                    val file = File(path)
+                    if (!file.isFile) continue
+                    copyFileToPublicDownloads(file, downloadDisplayName(record.title).ifBlank { "download" })
+                    exportedDownloadIds.add(record.id)
+                } catch (_: Throwable) {
+                    // A failed export must not remove the in-app download.
+                }
+            }
+        }
+    }
+
+    private fun copyFileToPublicDownloads(file: File, displayName: String) {
+        val contentResolver = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.content.ContentResolver
+            ?: return
+        val values = android.content.ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+            put(MediaStore.Downloads.RELATIVE_PATH, "Mila Browse")
+            put(MediaStore.Downloads.MIME_TYPE, "*/*")
+        }
+        val uri = contentResolver.insert(MediaStore.Downloads.MediaColumns.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("MediaStore insert failed")
+        contentResolver.openOutputStream(uri).use { output ->
+            file.inputStream().use { input -> input.copyTo(output) }
+        }
+    }
+
     private fun createProfileDownloadEngine(profileId: String): ProfileDownloadEngine =
         ProfileDownloadEngine.obtain(
             context = activity,
@@ -5554,6 +5614,7 @@ class BrowserController(
                         it.profileId == ownerProfileId && it.source == "fetch"
                     }
                     downloads.addAll(0, snapshot)
+                    exportCompletedProfileDownloads(snapshot)
                 }
             },
             onError = { message ->
@@ -6310,9 +6371,16 @@ class BrowserController(
             val prepared = runCatching {
                 if (!file.isFile) throw IOException("Downloaded file is missing")
                 val uri = FileProvider.getUriForFile(activity, authority, file)
-                val mimeType = fallbackMime
-                    ?: URLConnection.guessContentTypeFromName(file.name)
-                    ?: "*/*"
+                val extension = file.name.substringAfterLast('.', "").takeIf { it.isNotBlank() }
+                val mimeType = if (extension.isNotBlank()) {
+                    android.webkit.MimeTypeMap.getSingleton()
+                        .getMimeTypeFromExtension(extension)
+                        ?: fallbackMime
+                        ?: URLConnection.guessContentTypeFromName(file.name)
+                        ?: "*/*"
+                } else {
+                    fallbackMime ?: URLConnection.guessContentTypeFromName(file.name) ?: "*/*"
+                }
                 Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, mimeType)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -7698,19 +7766,20 @@ class BrowserController(
             toastText = "Mila Browse is already the default browser"
             return
         }
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                val roleManager = activity.getSystemService(RoleManager::class.java)
-                if (roleManager?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val roleManager = activity.getSystemService(RoleManager::class.java)
+            if (roleManager?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true) {
+                val openedRoleChooser = runCatching {
                     activity.startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
-                    return
-                }
+                }.isSuccess
+                if (openedRoleChooser) return
             }
+        }
+        val openedSettings = runCatching {
             activity.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-        } catch (_: ActivityNotFoundException) {
-            toastText = "Open Android Settings > Apps > Default apps > Browser app to choose Mila Browse"
-        } catch (_: SecurityException) {
-            toastText = "Open Android Settings > Apps > Default apps > Browser app to choose Mila Browse"
+        }.isSuccess
+        if (!openedSettings) {
+            toastText = "Couldn't open the default browser settings. Open Android Settings > Apps > Default apps > Browser app to choose Mila Browse"
         }
     }
 

@@ -495,6 +495,8 @@ internal val LocalMilaCornerScale = compositionLocalOf { 1f }
 internal val LocalMilaProfileAccent = compositionLocalOf { MilaTokens.Colors.defaultAccent }
 internal val LocalMilaUiDensity = compositionLocalOf { "Comfortable" }
 internal val LocalMilaAnimationsEnabled = compositionLocalOf { false }
+/** One token for every orb-rendered icon: the active profile's "Orbs" preference. */
+internal val LocalMilaIconOrbEnabled = compositionLocalOf { true }
 
 internal fun Modifier.milaButtonAction(
     label: String,
@@ -572,9 +574,14 @@ internal fun MilaIconOrb(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     iconTint: Color? = null,
-    style: MilaOrbStyle = MilaOrbStyle.ORB
+    style: MilaOrbStyle? = null
 ) {
-    val isOrb = style == MilaOrbStyle.ORB
+    val resolvedStyle = style ?: if (LocalMilaIconOrbEnabled.current) {
+        MilaOrbStyle.ORB
+    } else {
+        MilaOrbStyle.HALO
+    }
+    val isOrb = resolvedStyle == MilaOrbStyle.ORB
     val fill = if (isOrb) {
         Brush.radialGradient(
             listOf(

@@ -230,6 +230,7 @@ import androidx.compose.ui.draw.alpha
 
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -782,17 +783,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     } else {
         MilaFastSheetMotionScheme
     }
-    // Mila's modal sheets are never dismissed by tapping the scrim, swiping
-    // them down or their accessibility dismiss action: only the in-app back
-    // arrows, explicit sheet actions and Android system Back leave a sheet.
-    // Material still animates the sheet away when the controller changes the
-    // sheet, so veto SheetValue.Hidden unless this host requested the hide.
-    var sheetHideRequests by remember { mutableIntStateOf(0) }
+    // Material animates the sheet away when the controller changes the sheet.
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { value ->
-            value != SheetValue.Hidden || sheetHideRequests > 0
-        }
+        confirmValueChange = { true }
     )
     val modalSheetRequested = controller.sheet != MilaSheet.NONE &&
         controller.sheet != MilaSheet.PAGE_CONTEXT_MENU
@@ -803,12 +797,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         } else if (keepModalSheetMounted) {
             // Keep the modal composed until its exit transition completes.
             // Directly removing ModalBottomSheet on sheet = NONE skips this motion.
-            sheetHideRequests += 1
-            try {
-                sheetState.hide()
-            } finally {
-                sheetHideRequests -= 1
-            }
+            sheetState.hide()
             keepModalSheetMounted = false
         }
     }
@@ -828,13 +817,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         // old sheet composed only for its exit motion; the action never waits for it.
         controller.navigateToScreen(destination)
         sheetScope.launch {
-            try {
-                sheetHideRequests += 1
-                if (sheetState.isVisible) sheetState.hide()
-            } finally {
-                sheetHideRequests -= 1
-                suppressToolsSheetReturn = false
-            }
+            if (sheetState.isVisible) sheetState.hide()
+            suppressToolsSheetReturn = false
         }
     }
     var previousSheet by remember { mutableStateOf(controller.sheet) }
@@ -969,6 +953,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             LocalMilaCornerScale provides milaCornerScaleForStyle(controller.cornerStyle),
             LocalMilaProfileAccent provides profileAccent,
             LocalMilaMotionScheme provides activeMotionScheme,
+            LocalMilaIconOrbEnabled provides (controller.activeProfile?.iconOrbEnabled ?: true),
         ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -1006,35 +991,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                             (EnterTransition.None togetherWith ExitTransition.None)
                                 .using(sizeTransform = null)
                         } else {
-                            val duration = MilaTokens.Motion.transition
+                            val duration = MilaTokens.Motion.transition.coerceAtMost(180)
                             (
-                                (
-                                    slideInHorizontally(
-                                        animationSpec = spring(
-                                            dampingRatio = 0.92f,
-                                            stiffness = MilaTokens.Motion.springStiffness
-                                        ),
-                                        initialOffsetX = { width -> width / 8 }
-                                    ) + fadeIn(
-                                        animationSpec = tween(duration, easing = FastOutSlowInEasing)
-                                    ) + scaleIn(
-                                        animationSpec = spring(
-                                            dampingRatio = 0.9f,
-                                            stiffness = MilaTokens.Motion.springStiffness
-                                        ),
-                                        initialScale = 0.985f
-                                    )
-                                ) togetherWith (
-                                    slideOutHorizontally(
-                                        animationSpec = tween(duration, easing = FastOutSlowInEasing),
-                                        targetOffsetX = { width -> -width / 14 }
-                                    ) + fadeOut(
-                                        animationSpec = tween(duration, easing = FastOutSlowInEasing)
-                                    ) + scaleOut(
-                                        animationSpec = tween(duration, easing = FastOutSlowInEasing),
-                                        targetScale = 0.99f
-                                    )
-                                )
+                                fadeIn(tween(duration, easing = FastOutSlowInEasing)) togetherWith
+                                    fadeOut(tween(duration / 2, easing = FastOutSlowInEasing))
                             ).using(sizeTransform = null)
                         }
                     },
@@ -1118,6 +1078,18 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     }
                     val popupX = (anchorX - popupWidthPx / 2)
                         .coerceIn(safeInsetPx, (overlayWidthPx - popupWidthPx - safeInsetPx).coerceAtLeast(safeInsetPx))
+                    // The menu fades and scales in with a short transition, matching
+                    // the rest of Mila's motion scheme.
+                    val popupAlphaTarget = if (hasMeasuredPopup) 1f else 0f
+                    val popupAlpha by animateFloatAsState(
+                        targetValue = popupAlphaTarget,
+                        animationSpec = tween(140)
+                    )
+                    val popupScaleTarget = if (hasMeasuredPopup) 1f else 0.92f
+                    val popupScale by animateFloatAsState(
+                        targetValue = popupScaleTarget,
+                        animationSpec = tween(140)
+                    )
 
                     // Keep the menu in the Activity window. A focusable Compose Popup
                     // owns a separate window and can let an edge-back gesture reach the
@@ -1137,7 +1109,11 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                                 .offset { IntOffset(popupX, popupY) }
                                 .width(popupWidth)
                                 .heightIn(max = maxPopupHeight)
-                                .alpha(if (hasMeasuredPopup) 1f else 0f)
+                                .alpha(popupAlpha)
+                                .graphicsLayer {
+                                    scaleX = popupScale
+                                    scaleY = popupScale
+                                }
                                 .onGloballyPositioned { measuredPopupHeight = it.size.height }
                                 .semantics { contentDescription = "Mila compact page context menu" }
                                 .zIndex(1f),
@@ -1171,13 +1147,21 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
             ModalBottomSheet(
                 onDismissRequest = {
-                    // Scrim taps, drags and accessibility dismissal are vetoed
-                    // through confirmValueChange; Android system Back uses the
-                    // controller from SharedSheetContent instead.
+                    // A swipe down, scrim tap or accessibility dismiss runs the
+                    // same cleanup as Back: deny a pending site permission,
+                    // cancel close-tab/profile editor, or return Tools to its parent.
+                    controller.dismissSheetFromUserGesture()
+                    // Some sheets return to another sheet (Tools -> Profiles,
+                    // cancel editor or close-tab -> Profiles). Show that sheet again.
+                    if (controller.sheet != MilaSheet.NONE &&
+                        controller.sheet != MilaSheet.PAGE_CONTEXT_MENU
+                    ) {
+                        sheetScope.launch { sheetState.show() }
+                    }
                 },
                 sheetState = sheetState,
-                sheetGesturesEnabled = false,
-                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+                sheetGesturesEnabled = true,
+                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false, shouldDismissOnClickOutside = true),
                 contentWindowInsets = { WindowInsets.navigationBars },
                 containerColor = overlayScheme.surface,
                 contentColor = overlayScheme.onSurface,
@@ -1352,6 +1336,61 @@ private fun MilaFloatingFeedback(
 }
 
 @Composable
+private fun MilaErrorPageOverlay(
+    errorCopy: MilaErrorPageCopy,
+    onRetry: () -> Unit,
+    onHome: () -> Unit
+) {
+    Box(
+        Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { })
+            }
+    ) {
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)
+        ) {
+            MilaIconOrb(
+                Icons.Default.Public,
+                tint = MaterialTheme.colorScheme.primary,
+                size = MilaTokens.Orb.standard,
+                iconSize = MilaTokens.Space.dp22,
+                contentDescription = null
+            )
+            Text(
+                errorCopy.title,
+                fontSize = MilaTokens.Type.title,
+                lineHeight = MilaTokens.Type.title,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                errorCopy.message,
+                fontSize = MilaTokens.Type.bodySmall,
+                lineHeight = MilaTokens.Type.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                errorCopy.code,
+                fontSize = MilaTokens.Type.microPlus,
+                lineHeight = MilaTokens.Type.microPlus,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onRetry) { Text("Try again") }
+                TextButton(onClick = onHome) { Text("Go to Home") }
+            }
+        }
+    }
+}
+
+@Composable
 private fun OmniboxLoadingIndicator(
     progress: Float,
     style: String,
@@ -1428,7 +1467,7 @@ private fun BrowserScreen(controller: BrowserController) {
     LaunchedEffect(reducedMotionEnabled) {
         pullIndicatorState.setReducedMotionEnabled(reducedMotionEnabled)
     }
-    LaunchedEffect(tab?.id, pullRefreshEnabled) {
+    LaunchedEffect(pullRefreshEnabled) {
         pullIndicatorState.updateDistanceFraction(0f)
     }
 
@@ -1449,7 +1488,7 @@ private fun BrowserScreen(controller: BrowserController) {
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (isBrowserScreen && !isNewTab && (toolbarOnTop || splitToolbar)) {
-            key(tab?.id ?: "no-active-tab") {
+            key("browser-toolbar") {
                 AddressToolbar(
                     controller = controller,
                     editingAddress = addressEditing,
@@ -1522,22 +1561,12 @@ private fun BrowserScreen(controller: BrowserController) {
             } else if (isBrowserScreen) {
                 val visibleError = tab?.errorMessage
                 if (!visibleError.isNullOrBlank()) {
-                    Surface(
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(MilaTokens.Space.dp14),
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = milaCorner(MilaTokens.Space.dp16),
-                        shadowElevation = MilaTokens.Space.dp3
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(MilaTokens.Space.dp14),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp10)
-                        ) {
-                            MilaIconOrb(Icons.Default.Info, size = MilaTokens.Space.dp27, iconSize = MilaTokens.Space.dp15)
-                            Text(visibleError, Modifier.weight(1f), fontSize = MilaTokens.Type.body)
-                            TextButton(onClick = { controller.reload() }) { Text("Reload") }
-                        }
-                    }
+                    val errorCopy = remember(visibleError) { milaErrorPageCopy(visibleError) }
+                    MilaErrorPageOverlay(
+                        errorCopy = errorCopy,
+                        onRetry = { controller.reload() },
+                        onHome = { controller.goHome() }
+                    )
                 }
             }
             if (isBrowserScreen && !isNewTab) {
@@ -1553,7 +1582,7 @@ private fun BrowserScreen(controller: BrowserController) {
         }
 
         if (isBrowserScreen && !isNewTab && toolbarOnBottom) {
-            key(tab?.id ?: "no-active-tab") {
+            key("browser-toolbar") {
                 AddressToolbar(
                     controller = controller,
                     editingAddress = addressEditing,
@@ -1892,6 +1921,7 @@ private fun AddressToolbar(
     }
 
     var addressEditRequestPending by remember(tab.id) { mutableStateOf(false) }
+    var addressSelectAllPending by remember(tab.id) { mutableStateOf(false) }
     var addressSubmitHandled by remember(tab.id) { mutableStateOf(false) }
     val latestEditingAddress = rememberUpdatedState(editingAddress)
 
@@ -1903,7 +1933,12 @@ private fun AddressToolbar(
             withFrameNanos { }
             if (latestEditingAddress.value && addressInput.isAttachedToWindow) {
                 addressInput.requestFocus()
-                addressInput.setSelection(addressInput.text.length)
+                if (addressSelectAllPending) {
+                    addressInput.setSelection(0, addressInput.text.length)
+                    addressSelectAllPending = false
+                } else {
+                    addressInput.setSelection(addressInput.text.length)
+                }
             }
         } else {
             addressEditRequestPending = false
@@ -1949,8 +1984,9 @@ private fun AddressToolbar(
     val beginAddressEditing = {
         if (!editingAddress && !addressEditRequestPending) {
             addressEditRequestPending = true
+            addressSelectAllPending = true
             addressInput.setText(tab.url.takeUnless { it == "about:blank" }.orEmpty())
-            addressInput.setSelection(addressInput.text.length)
+            addressInput.setSelection(0, addressInput.text.length)
             if (addressInput.isAttachedToWindow) addressInput.requestFocus()
             onEditingAddressChange(true)
         }
@@ -5580,6 +5616,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                     Column(
                         modifier = Modifier.fillMaxWidth()
                             .clip(rowShape)
+                            .clickable(enabled = item.status == "Complete") { controller.openDownload(item) }
                             .background(
                                 Brush.linearGradient(
                                     listOf(
@@ -5723,14 +5760,16 @@ private fun DownloadsScreen(controller: BrowserController) {
                                     )
                                 }
                             }
-                            IconButton(onClick = { deletingDownload = item }, modifier = Modifier.size(MilaTokens.Space.dp40)) {
-                                MilaIconOrb(
-                                    Icons.Default.Delete,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    size = MilaTokens.Space.dp29,
-                                    iconSize = MilaTokens.Space.dp15,
-                                    contentDescription = "Delete download"
-                                )
+                            if (item.status in setOf("Complete", "Failed", "Cancelled")) {
+                                IconButton(onClick = { deletingDownload = item }, modifier = Modifier.size(MilaTokens.Space.dp40)) {
+                                    MilaIconOrb(
+                                        Icons.Default.Delete,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        size = MilaTokens.Space.dp29,
+                                        iconSize = MilaTokens.Space.dp15,
+                                        contentDescription = "Delete download"
+                                    )
+                                }
                             }
                         }
                         if (item.status in setOf("Downloading", "Queued", "Paused")) {
@@ -7695,29 +7734,10 @@ private fun SharedSheetContent(
         targetState = controller.sheet,
         transitionSpec = {
             if (animationsEnabled) {
+                val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(180)
                 (
-                    (
-                        slideInVertically(
-                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 320f),
-                            initialOffsetY = { height -> height / 9 }
-                        ) + fadeIn(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
-                            scaleIn(
-                                animationSpec = spring(
-                                    dampingRatio = 0.88f,
-                                    stiffness = 320f
-                                ),
-                                initialScale = 0.97f
-                            )
-                    ) togetherWith (
-                        slideOutVertically(
-                            animationSpec = tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
-                            targetOffsetY = { height -> -height / 12 }
-                        ) + fadeOut(tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
-                            scaleOut(
-                                animationSpec = tween(durationMillis = MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
-                                targetScale = 0.985f
-                            )
-                    )
+                    fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing))
                 ).using(sizeTransform = null)
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)

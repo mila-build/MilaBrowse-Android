@@ -269,24 +269,44 @@ internal object DownloadExecutionCoordinator {
 /** Handles Pause, Resume and Cancel from Mila's download notification. */
 class DownloadNotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val profileId = intent.getStringExtra(DownloadExecutionCoordinator.EXTRA_PROFILE_ID)
-            ?.takeIf { it.isNotBlank() && it != "private" } ?: return
+        val requestedProfileId = intent.getStringExtra(DownloadExecutionCoordinator.EXTRA_PROFILE_ID)
+            ?.takeIf { it.isNotBlank() && it != "private" }
+        val profileIds = if (requestedProfileId != null) {
+            setOf(requestedProfileId)
+        } else {
+            val prefs = context.getSharedPreferences(DownloadExecutionCoordinator.PREFS, Context.MODE_PRIVATE)
+            prefs.getStringSet(DownloadExecutionCoordinator.KEY_ACTIVE_LEGACY_PROFILES, emptySet())
+                .orEmpty().filter { it.isNotBlank() && it != "private" }.toSet()
+        }
         val downloadId = intent.getIntExtra(DownloadExecutionCoordinator.EXTRA_DOWNLOAD_ID, 0)
         val action = intent.action ?: return
         val pendingResult = goAsync()
+        val targetProfileIds = if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) {
+            profileIds
+        } else {
+            listOfNotNull(requestedProfileId)
+        }
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val engine = AdvancedDownloadManager.obtainForBackground(context, profileId)
+                val engines = targetProfileIds.map { pid ->
+                    pid to AdvancedDownloadManager.obtainForBackground(context, pid)
+                }
                 when (action) {
                     DownloadExecutionCoordinator.ACTION_PAUSE ->
-                        if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) engine.pauseAll()
-                        else engine.pause(downloadId)
+                        engines.forEach {
+                            if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) it.second.pauseAll()
+                            else it.second.pause(downloadId)
+                        }
                     DownloadExecutionCoordinator.ACTION_RESUME ->
-                        if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) engine.resumeAll()
-                        else engine.resume(downloadId)
+                        engines.forEach {
+                            if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) it.second.resumeAll()
+                            else it.second.resume(downloadId)
+                        }
                     DownloadExecutionCoordinator.ACTION_CANCEL ->
-                        if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) engine.cancelAll()
-                        else engine.cancel(downloadId)
+                        engines.forEach {
+                            if (downloadId == DownloadExecutionCoordinator.ALL_TRANSFERS) it.second.cancelAll()
+                            else it.second.cancel(downloadId)
+                        }
                 }
             } catch (_: Throwable) {
                 // The queue can disappear if the profile was deleted meanwhile.
@@ -472,7 +492,8 @@ class ProfileDownloadForegroundService : Service() {
     private fun refreshForegroundNotification(profileIds: Set<String>) {
         val records = profileIds.flatMap { id -> profileRecords[id].orEmpty() }
         val names = emptyList<String>()
-        val notification = DownloadExecutionCoordinator.notification(this, names, records)
+        val singleProfileId = if (profileIds.size == 1) profileIds.firstOrNull() else null
+        val notification = DownloadExecutionCoordinator.notification(this, names, records, singleProfileId)
         val manager = getSystemService(NotificationManager::class.java)
         manager?.notify(LEGACY_NOTIFICATION_ID, notification)
     }

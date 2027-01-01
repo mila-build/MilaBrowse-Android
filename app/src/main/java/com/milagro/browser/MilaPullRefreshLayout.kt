@@ -89,7 +89,6 @@ internal class MilaPullRefreshLayout(
             MotionEvent.ACTION_DOWN -> {
                 if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) return false
                 onGestureStart()
-                onPullProgress(0f)
                 activePointerId = event.getPointerId(0)
                 gesture.begin(event.x, event.y, !runCatching { canChildScrollUp() }.getOrDefault(true))
                 return false
@@ -263,9 +262,9 @@ internal class MilaPullRefreshDragState(
 
     fun update(currentY: Float) {
         if (!isDragging) return
-        // Original Mila morph maps finger travel directly to progress; touch
-        // slop only decides when the browser takes gesture ownership from WebView.
-        val fingerDistance = max(0f, currentY - downY)
+        // Chrome subtracts touch slop before mapping finger travel, so the
+        // first few pixels of a pull cannot jump the indicator immediately.
+        val fingerDistance = max(0f, currentY - downY - touchSlopPx)
         adjustedDistancePx = min(maximumAdjustedPullDistancePx, fingerDistance * dragMultiplier)
     }
 

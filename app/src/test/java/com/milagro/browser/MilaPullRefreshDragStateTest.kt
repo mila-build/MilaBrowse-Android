@@ -79,7 +79,7 @@ class MilaPullRefreshDragStateTest {
     fun pullProgressTracksFingerDistanceDirectly() {
         val drag = MilaPullRefreshDragState(8f, 80f, 92f)
         drag.begin(0f, 0f, true)
-        assertTrue(drag.shouldIntercept(0f, 40f))
+        assertTrue(drag.shouldIntercept(0f, 48f))
         assertEquals(40f, drag.pullDistancePx, 0.001f)
         assertEquals(0.5f, drag.displayFraction, 0.001f)
         assertFalse(drag.release())
@@ -89,7 +89,7 @@ class MilaPullRefreshDragStateTest {
     fun refreshTriggersAtMaterialThreeEightyDpPullDistance() {
         val drag = MilaPullRefreshDragState(8f, 80f, 92f)
         drag.begin(0f, 0f, true)
-        assertTrue(drag.shouldIntercept(0f, 80f))
+        assertTrue(drag.shouldIntercept(0f, 88f))
         assertEquals(80f, drag.pullDistancePx, 0.001f)
         assertTrue(drag.release())
     }

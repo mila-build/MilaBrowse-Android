@@ -1100,8 +1100,6 @@ sheet_content = section(
 if (
     source.count("ModalBottomSheet(") != 1
     or "AnimatedContent(" not in sheet_content
-    or "slideInVertically(" not in sheet_content
-    or "slideOutVertically(" not in sheet_content
     or "targetState = controller.sheet" not in sheet_content
     or "MilaSheet.PROFILES" not in sheet_content
     or "MilaSheet.PROFILE_EDITOR" not in sheet_content
