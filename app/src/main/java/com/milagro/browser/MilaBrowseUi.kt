@@ -51,6 +51,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
@@ -270,11 +271,17 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -591,7 +598,7 @@ private fun MilaCompactDialog(
     ) {
     Dialog(onDismissRequest = onDismissRequest) {
         MilaDialogSurface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().imePadding(),
             shape = shape,
             containerColor = resolvedContainerColor,
             contentColor = resolvedTitleColor
@@ -991,9 +998,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 .statusBarsPadding()
                 .padding(top = fallbackStatusBarPadding)
                 .navigationBarsPadding()
-            // Do not apply imePadding to the browser root: a resizing WebView
-            // viewport reflows the page and moves popups when the keyboard
-            // opens. Only text-entry surfaces such as Home handle IME insets.
+                .imePadding()
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = browserRootModifier) {
                 // Keep BrowserScreen composed underneath app destinations so its
@@ -1153,17 +1158,10 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             ) {
             ModalBottomSheet(
                 onDismissRequest = {
-                    // A swipe down, scrim tap or accessibility dismiss runs the
-                    // same cleanup as Back: deny a pending site permission,
-                    // cancel close-tab/profile editor, or return Tools to its parent.
+                    // A swipe down or scrim tap exits the whole sheet. Only the
+                    // in-sheet back arrow returns to the parent panel.
                     controller.dismissSheetFromUserGesture()
-                    // Some sheets return to another sheet (Tools -> Profiles,
-                    // cancel editor or close-tab -> Profiles). Show that sheet again.
-                    if (controller.sheet != MilaSheet.NONE &&
-                        controller.sheet != MilaSheet.PAGE_CONTEXT_MENU
-                    ) {
-                        sheetScope.launch { sheetState.show() }
-                    }
+                    controller.sheet = MilaSheet.NONE
                 },
                 sheetState = sheetState,
                 sheetGesturesEnabled = true,
@@ -1185,6 +1183,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = MilaTokens.Space.dp720)
+                        .imePadding()
                 ) {
                     SharedSheetContent(controller, navigateFromToolsSheet)
                     feedbackHostContent(Modifier.matchParentSize().zIndex(50f))
@@ -1411,7 +1410,7 @@ private fun OmniboxLoadingIndicator(
 ) {
     // Use a stationary indeterminate segment. A continuously moving shimmer
     // adds a permanent animation clock to every loading WebView.
-    val travel = 0f
+    val travel = 0.5f
     val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
     Canvas(modifier.fillMaxSize().clip(milaCorner(MilaTokens.Space.dp18)).semantics {
         contentDescription = "Full-width omnibox loading progress"
@@ -1425,16 +1424,48 @@ private fun OmniboxLoadingIndicator(
         }
         val fillWidth = (size.width * fraction).coerceIn(1f, size.width)
         val startX = if (indeterminate) (size.width - fillWidth) * travel else 0f
+        if (style == "Minimal") {
+            // Minimal: one thin accent line at the bottom of the omnibox.
+            val lineHeight = MilaTokens.Space.dp3.toPx().coerceAtMost(size.height)
+            val lineBrush = Brush.horizontalGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.45f),
+                    accent,
+                    accent.copy(alpha = 0.45f)
+                ),
+                startX = startX,
+                endX = (startX + fillWidth).coerceAtLeast(startX + 1f)
+            )
+            drawRoundRect(
+                brush = lineBrush,
+                topLeft = Offset(startX, size.height - lineHeight),
+                size = Size(fillWidth, lineHeight),
+                cornerRadius = CornerRadius(lineHeight / 2f)
+            )
+            return@Canvas
+        }
         val radius = CornerRadius(minOf(size.height / 2f, MilaTokens.Space.dp18.toPx()))
         drawRoundRect(color = trackColor,
             size = Size(size.width, size.height), cornerRadius = radius)
-        val fillBrush: Brush = when (style) {
-            "Mila accent" -> SolidColor(accent.copy(alpha = 0.34f))
-            "Minimal" -> SolidColor(accent.copy(alpha = 0.18f))
-            else -> Brush.horizontalGradient(
-                colors = listOf(Color(gradient.startColor.toInt()).copy(alpha = 0.36f),
-                    Color(gradient.endColor.toInt()).copy(alpha = 0.42f)),
-                startX = startX, endX = (startX + fillWidth).coerceAtLeast(startX + 1f))
+        val fillBrush: Brush = if (style == "Mila accent") {
+            Brush.horizontalGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.20f),
+                    accent.copy(alpha = 0.38f),
+                    accent.copy(alpha = 0.20f)
+                ),
+                startX = startX,
+                endX = (startX + fillWidth).coerceAtLeast(startX + 1f)
+            )
+        } else {
+            Brush.horizontalGradient(
+                colors = listOf(
+                    Color(gradient.startColor.toInt()).copy(alpha = 0.36f),
+                    Color(gradient.endColor.toInt()).copy(alpha = 0.42f)
+                ),
+                startX = startX,
+                endX = (startX + fillWidth).coerceAtLeast(startX + 1f)
+            )
         }
         drawRoundRect(brush = fillBrush, topLeft = Offset(startX, 0f),
             size = Size(fillWidth, size.height), cornerRadius = radius)
@@ -1615,29 +1646,14 @@ private fun BrowserScreen(controller: BrowserController) {
 
     val pendingAppLink = controller.pendingExternalAppLink
     if (isBrowserScreen && pendingAppLink != null) {
-        val parsedLink = pendingAppLink.toUri()
         MilaCompactDialog(
             onDismissRequest = controller::dismissPendingExternalAppLink,
             title = { Text("Open in another app?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)) {
-                    Text(
-                        "This link wants to leave Mila Browse and open a supported app.",
-                        fontSize = MilaTokens.Type.label
-                    )
-                    Text(
-                        pendingAppLink,
-                        fontSize = MilaTokens.Type.tiny,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        "Link type: ${parsedLink.scheme ?: "external"}",
-                        fontSize = MilaTokens.Type.tiny,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    "This link wants to leave Mila Browse and open a supported app.",
+                    fontSize = MilaTokens.Type.label
+                )
             },
             confirmButton = {
                 TextButton(onClick = controller::confirmPendingExternalAppLink) {
@@ -2074,14 +2090,48 @@ private fun AddressToolbar(
     }
     val engineOptions = remember { listOf("Google", "Bing", "DuckDuckGo", "Brave") }
     val toolbarNavigationActionsVisible = shouldShowAddressToolbarNavigationActions(showNavigationActions, editingAddress)
-
-    Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = MilaTokens.Space.dp16, vertical = MilaTokens.Space.dp5),
-        horizontalArrangement = Arrangement.spacedBy(if (splitFloating) MilaTokens.Space.dp8 else MilaTokens.Space.dp0),
-        verticalAlignment = Alignment.CenterVertically
+    var toolbarWidthPx by remember { mutableIntStateOf(0) }
+    var toolbarBoundsInWindow by remember { mutableStateOf<Rect?>(null) }
+    val toolbarDensity = LocalDensity.current
+    val suggestionsOpenBelow = controller.toolbarPosition != "Bottom"
+    val suggestionsOverlapPx = with(toolbarDensity) { MilaTokens.Space.dp4.roundToPx() }
+    val suggestionsPositionProvider = remember(
+        toolbarBoundsInWindow,
+        suggestionsOpenBelow,
+        suggestionsOverlapPx
     ) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                val bounds = toolbarBoundsInWindow ?: anchorBounds
+                val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+                val maxY = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+                val y = if (suggestionsOpenBelow) {
+                    bounds.bottom - suggestionsOverlapPx
+                } else {
+                    bounds.top + suggestionsOverlapPx - popupContentSize.height
+                }
+                return IntOffset(bounds.left.coerceIn(0, maxX), y.coerceIn(0, maxY))
+            }
+        }
+    }
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = MilaTokens.Space.dp16, vertical = MilaTokens.Space.dp5),
+            horizontalArrangement = Arrangement.spacedBy(if (splitFloating) MilaTokens.Space.dp8 else MilaTokens.Space.dp0),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         Surface(
-            modifier = Modifier.semantics { contentDescription = "Browser toolbar" },
+            modifier = Modifier.semantics { contentDescription = "Browser toolbar" }
+                .onGloballyPositioned {
+                    toolbarWidthPx = it.size.width
+                    toolbarBoundsInWindow = it.boundsInWindow()
+                },
             shape = milaCorner(MilaTokens.Space.dp26),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
             shadowElevation = if (splitFloating) MilaTokens.Space.dp4 else MilaTokens.Space.dp1,
@@ -2294,20 +2344,34 @@ private fun AddressToolbar(
                     }
                 }
 
-                if (editingAddress && suggestions.isNotEmpty()) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
-                        modifier = Modifier.padding(horizontal = MilaTokens.Space.dp10)
-                    )
+            }
+        }
+        }
+        if (editingAddress && suggestions.isNotEmpty() && toolbarWidthPx > 0) {
+            Popup(
+                popupPositionProvider = suggestionsPositionProvider,
+                properties = PopupProperties(
+                    focusable = false,
+                    dismissOnBackPress = false,
+                    dismissOnClickOutside = false
+                )
+            ) {
+                Surface(
+                    modifier = Modifier.width(with(toolbarDensity) { toolbarWidthPx.toDp() }),
+                    shape = milaCorner(MilaTokens.Space.dp22),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.99f),
+                    shadowElevation = MilaTokens.Space.dp3,
+                    border = androidx.compose.foundation.BorderStroke(MilaTokens.Space.dp0_8, toolbarBorderBrush)
+                ) {
                     Column(
-                        modifier = Modifier
+                        modifier = Modifier.fillMaxWidth().background(toolbarSurfaceBrush)
                             .heightIn(max = MilaTokens.Space.dp280)
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = MilaTokens.Space.dp6, vertical = MilaTokens.Space.dp4)
+                            .padding(horizontal = MilaTokens.Space.dp6, vertical = MilaTokens.Space.dp6)
                     ) {
                         suggestions.forEach { suggestion ->
                             Row(
-                                Modifier.fillMaxWidth().clip(milaCorner(MilaTokens.Space.dp12))
+                                Modifier.fillMaxWidth().clip(milaCorner(MilaTokens.Space.dp14))
                                     .clickable { chooseSuggestion(suggestion) }
                                     .padding(horizontal = MilaTokens.Space.dp10, vertical = MilaTokens.Space.dp9),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -3355,7 +3419,11 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
-                            "Pill gradient · ${milaGradients[controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)].name}",
+                            if (controller.profileDraftOmniboxLoadingStyle == "Pill gradient") {
+                                "Pill gradient · ${milaGradients[controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)].name}"
+                            } else {
+                                controller.profileDraftOmniboxLoadingStyle
+                            },
                             fontSize = MilaTokens.Type.microPlus,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
@@ -3375,7 +3443,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                             )
                         }
                     }
-                    milaGradients.chunked(7).forEachIndexed { rowIndex, rowGradients ->
+                    if (controller.profileDraftOmniboxLoadingStyle == "Pill gradient") milaGradients.chunked(7).forEachIndexed { rowIndex, rowGradients ->
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -5506,7 +5574,7 @@ private fun DownloadsScreen(controller: BrowserController) {
             Column(Modifier.fillMaxSize().padding(horizontal = MilaTokens.Space.dp14)) {
         ScreenHeader(
             title = "Downloads",
-            subtitle = profileLabel,
+            subtitle = "",
             actionIcon = Icons.Default.Add,
             actionIconDescription = "Add download",
             onAction = { showAddDownload = true }
@@ -6360,6 +6428,7 @@ private fun BrowserMenuSheet(
                         Icons.Default.Refresh,
                         helpText = "Clears the shared temporary WebView resource cache across all profiles. It does not remove cookies, browsing history or website storage."
                     ) {
+                        controller.sheet = MilaSheet.NONE
                         controller.clearWebViewResourceCache()
                     }
                 }
@@ -6968,6 +7037,17 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     var selectedGroup by rememberSaveable { mutableStateOf("All") }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
+    val recentListTransition = remember { Animatable(1f) }
+    LaunchedEffect(showRecentlyClosed) {
+        recentListTransition.snapTo(0f)
+        recentListTransition.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = MilaTokens.Motion.transition,
+                easing = FastOutSlowInEasing
+            )
+        )
+    }
     var groupMenuName by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmGroupDelete by rememberSaveable { mutableStateOf(false) }
     val selectedTabIds = remember { mutableStateListOf<String>() }
@@ -7668,7 +7748,13 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
             }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = MilaTokens.Space.dp160),
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer {
+                    val progress = recentListTransition.value
+                    alpha = 0.25f + 0.75f * progress
+                    translationX = (1f - progress) * MilaTokens.Space.dp24.toPx() * if (showRecentlyClosed) 1f else -1f
+                    scaleX = 0.98f + 0.02f * progress
+                    scaleY = scaleX
+                },
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = MilaTokens.Space.dp12),
                 horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp10),
                 verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp10)

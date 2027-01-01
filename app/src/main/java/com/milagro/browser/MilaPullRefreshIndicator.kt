@@ -36,12 +36,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 
 /**
  * Synchronous state bridge from the Android WebView touch recognizer to Mila's
- * M-to-refresh-arrow morph.
+ * refresh morph.
  *
  * Updating this state is a single snapshot write on the UI thread. It does not
  * enqueue a coroutine for every MotionEvent and the WebView viewport never moves.
@@ -63,11 +66,7 @@ internal class MilaPullRefreshIndicatorState(
     val isAnimating: Boolean
         get() = animating.value
 
-    /**
-     * Called directly from the WebView gesture callback. It remains one
-     * synchronous snapshot write per MotionEvent and interrupts any settle
-     * animation as soon as the user's finger takes control again.
-     */
+    /** Called directly from the WebView gesture callback. */
     fun updateDistanceFraction(value: Float) {
         val coerced = value.coerceAtLeast(0f)
         if (!animating.value && coerced == distance.floatValue) return
@@ -157,7 +156,6 @@ internal class MilaPullRefreshIndicatorState(
             }
         } finally {
             // A newer touch or refresh can take over an in-flight animation.
-            // The stale animation must never overwrite that newer state.
             if (generation == animationGeneration) {
                 distance.floatValue = target
                 animating.value = false
@@ -169,11 +167,9 @@ internal class MilaPullRefreshIndicatorState(
 }
 
 /**
- * Mila's M-to-refresh-arrow morph, composed above the WebView surface.
- * The M shape bends into a circular reload arrow as the finger passes the
- * threshold; the arrow head appears near release and the ring spins while the
- * page reloads. Progress is read only in the graphics/draw phases, so each
- * MotionEvent invalidates the indicator layer and never recomposes the page.
+ * Pull gesture morph. The M bends into a circle as the finger passes the
+ * threshold, then the loading phase cycles through seven Play Store style
+ * shapes. Only the glyph is drawn: no backing plate or card overlay.
  */
 private val milaPullRefreshMShape = floatArrayOf(
     -1f, 0.72f, -1f, -0.78f,
@@ -199,8 +195,39 @@ private fun milaPullRefreshPointOnM(fraction: Float): Pair<Float, Float> {
 
 internal const val MILA_PULL_REFRESH_OVERLAY_HEIGHT_DP = 104f
 internal const val MILA_PULL_REFRESH_INDICATOR_SIZE_DP = 52f
+internal const val MILA_PULL_REFRESH_LOADING_SHAPES = 7
 internal fun milaPullRefreshIndicatorOffsetDp(progress: Float): Float =
     10f + 38f * progress.coerceIn(0f, 1f)
+
+/** Radius of one of the seven Play Store style loading shapes in polar form. */
+private fun milaLoadingShapeRadius(shape: Int, angle: Float): Float {
+    val twoPi = (PI * 2.0).toFloat()
+    val polygon: (Int, Float) -> Float = { sides, rotation ->
+        val sector = twoPi / sides
+        val wrapped = ((angle + rotation) % sector + sector) % sector
+        val denominator = cos(wrapped - sector / 2f)
+        if (abs(denominator) < 0.001f) 1f else (cos(PI.toFloat() / sides) / denominator).coerceIn(0.45f, 1f)
+    }
+    return when (shape % MILA_PULL_REFRESH_LOADING_SHAPES) {
+        0 -> 1f
+        1 -> polygon(4, 0f) * 0.92f
+        2 -> polygon(3, -PI.toFloat() / 2f) * 1.02f
+        3 -> polygon(4, PI.toFloat() / 4f) * 0.98f
+        4 -> polygon(5, -PI.toFloat() / 2f)
+        5 -> polygon(6, 0f)
+        else -> 0.66f + 0.34f * abs(cos(2.5f * angle))
+    }
+}
+
+private fun milaLoadingShapePoint(phase: Float, angle: Float, radius: Float): Offset {
+    val from = phase.toInt()
+    val t = phase - from
+    val eased = t * t * (3f - 2f * t)
+    val rFrom = milaLoadingShapeRadius(from, angle)
+    val rTo = milaLoadingShapeRadius(from + 1, angle)
+    val r = (rFrom + (rTo - rFrom) * eased) * radius
+    return Offset(cos(angle) * r, sin(angle) * r)
+}
 
 @Composable
 internal fun MilaPullRefreshMorphIndicator(
@@ -213,15 +240,30 @@ internal fun MilaPullRefreshMorphIndicator(
 ) {
     val density = LocalDensity.current.density
     val rotation = remember { Animatable(0f) }
+    val shapePhase = remember { Animatable(0f) }
     LaunchedEffect(isRefreshing, reducedMotionEnabled) {
         rotation.snapTo(0f)
-        if (isRefreshing && !reducedMotionEnabled) {
+        shapePhase.snapTo(0f)
+        if (isRefreshing) {
+            if (reducedMotionEnabled) {
+                shapePhase.snapTo(2.35f)
+                return@LaunchedEffect
+            }
+            launch {
+                while (isActive) {
+                    rotation.animateTo(
+                        targetValue = 360f,
+                        animationSpec = tween(durationMillis = 1100, easing = LinearEasing)
+                    )
+                    rotation.snapTo(0f)
+                }
+            }
             while (isActive) {
-                rotation.animateTo(
-                    targetValue = 360f,
-                    animationSpec = tween(durationMillis = 800, easing = LinearEasing)
+                shapePhase.animateTo(
+                    targetValue = MILA_PULL_REFRESH_LOADING_SHAPES.toFloat(),
+                    animationSpec = tween(durationMillis = 1900, easing = LinearEasing)
                 )
-                rotation.snapTo(0f)
+                shapePhase.snapTo(0f)
             }
         }
     }
@@ -255,84 +297,86 @@ internal fun MilaPullRefreshMorphIndicator(
             if (!isRefreshing && progress <= 0.001f) return@Canvas
 
             val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = 15.dp.toPx()
-            val strokeWidth = 3.4.dp.toPx()
-            val plateRadius = radius + 10.dp.toPx()
-            // Soft floating plate keeps the pull indicator readable on any page.
-            drawCircle(color = surface.copy(alpha = 0.94f), radius = plateRadius, center = center)
-            drawCircle(
-                color = accent.copy(alpha = 0.16f),
-                radius = plateRadius,
-                center = center,
-                style = Stroke(width = 1.dp.toPx())
-            )
+            val radius = 17.dp.toPx()
+            val strokeWidth = 3.6.dp.toPx()
+
             if (isRefreshing) {
+                // Google Play Store style shape morph: up to seven shapes while loading.
+                val path = Path()
+                val sampleCount = 72
+                val phase = shapePhase.value
+                for (index in 0..sampleCount) {
+                    val angle = (index / sampleCount.toFloat()) * (PI.toFloat() * 2f)
+                    val point = milaLoadingShapePoint(phase, angle, radius)
+                    val x = center.x + point.x
+                    val y = center.y + point.y
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
                 rotate(rotation.value, pivot = center) {
-                    drawArc(
+                    drawPath(
+                        path = path,
                         color = accent,
-                        startAngle = -90f,
-                        sweepAngle = 255f,
-                        useCenter = false,
-                        topLeft = Offset(center.x - radius, center.y - radius),
-                        size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        style = Stroke(
+                            width = strokeWidth,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
                     )
                 }
                 return@Canvas
             }
 
-            rotate(rotation.value, pivot = center) {
-                val path = Path()
-                val sampleCount = 32
-                for (index in 0..sampleCount) {
-                    val fraction = index / sampleCount.toFloat()
-                    val from = milaPullRefreshPointOnM(fraction)
-                    val angle = Math.toRadians(132.0 + fraction.toDouble() * 292.0)
-                    val targetX = cos(angle).toFloat() * 0.88f
-                    val targetY = sin(angle).toFloat() * 0.88f
-                    val x = (from.first + (targetX - from.first) * morph) * radius
-                    val y = (from.second + (targetY - from.second) * morph) * radius
-                    val point = Offset(center.x + x, center.y + y)
-                    if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
-                }
-                drawPath(
-                    path = path,
-                    color = accent,
-                    style = Stroke(
-                        width = strokeWidth,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
+            val path = Path()
+            val sampleCount = 32
+            for (index in 0..sampleCount) {
+                val fraction = index / sampleCount.toFloat()
+                val from = milaPullRefreshPointOnM(fraction)
+                val angle = Math.toRadians(132.0 + fraction.toDouble() * 292.0)
+                val targetX = cos(angle).toFloat() * 0.88f
+                val targetY = sin(angle).toFloat() * 0.88f
+                val x = (from.first + (targetX - from.first) * morph) * radius
+                val y = (from.second + (targetY - from.second) * morph) * radius
+                val point = Offset(center.x + x, center.y + y)
+                if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+            }
+            drawPath(
+                path = path,
+                color = accent,
+                style = Stroke(
+                    width = strokeWidth,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
                 )
+            )
 
-                val arrowProgress = milaPullRefreshArrowHeadProgress(morph)
-                if (arrowProgress > 0.001f) {
-                    val endAngle = Math.toRadians(424.0)
-                    val endX = center.x + cos(endAngle).toFloat() * radius * 0.88f
-                    val endY = center.y + sin(endAngle).toFloat() * radius * 0.88f
-                    val tangentX = -sin(endAngle).toFloat()
-                    val tangentY = cos(endAngle).toFloat()
-                    val arrowLength = 5.2.dp.toPx() * arrowProgress
-                    val backX = endX - tangentX * arrowLength
-                    val backY = endY - tangentY * arrowLength
-                    val sideX = -tangentY * arrowLength * 0.72f
-                    val sideY = tangentX * arrowLength * 0.72f
-                    val arrowColor = accent.copy(alpha = arrowProgress)
-                    drawLine(
-                        color = arrowColor,
-                        start = Offset(endX, endY),
-                        end = Offset(backX + sideX, backY + sideY),
-                        strokeWidth = strokeWidth,
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        color = arrowColor,
-                        start = Offset(endX, endY),
-                        end = Offset(backX - sideX, backY - sideY),
-                        strokeWidth = strokeWidth,
-                        cap = StrokeCap.Round
-                    )
-                }
+            val arrowProgress = milaPullRefreshArrowHeadProgress(morph)
+            if (arrowProgress > 0.001f) {
+                val endAngle = Math.toRadians(424.0)
+                val endX = center.x + cos(endAngle).toFloat() * radius * 0.88f
+                val endY = center.y + sin(endAngle).toFloat() * radius * 0.88f
+                val tangentX = -sin(endAngle).toFloat()
+                val tangentY = cos(endAngle).toFloat()
+                val arrowLength = 5.2.dp.toPx() * arrowProgress
+                val backX = endX - tangentX * arrowLength
+                val backY = endY - tangentY * arrowLength
+                val sideX = -tangentY * arrowLength * 0.72f
+                val sideY = tangentX * arrowLength * 0.72f
+                val arrowColor = accent.copy(alpha = arrowProgress)
+                drawLine(
+                    color = arrowColor,
+                    start = Offset(endX, endY),
+                    end = Offset(backX + sideX, backY + sideY),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = arrowColor,
+                    start = Offset(endX, endY),
+                    end = Offset(backX - sideX, backY - sideY),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Round
+                )
             }
         }
     }

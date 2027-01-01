@@ -2061,7 +2061,7 @@ class BrowserController(
         syncPageRefreshActive()
         activeTabIdsByProfile[tab.profileId] = tab.id
         screen = MilaScreen.BROWSER
-        if (sheet == MilaSheet.PROFILES) sheet = MilaSheet.NONE
+        if (sheet != MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
         if (!privateMode) persistActiveTabSelection()
     }
 
@@ -2396,6 +2396,9 @@ class BrowserController(
         // serialization of every tab on the click's critical path.
         if (createdTab) persistTabs() else persistActiveTabSelection()
         // persistTabs()/persistActiveTabSelection() already commit the active IDs.
+        if (sheet != MilaSheet.PROFILES && sheet != MilaSheet.PAGE_CONTEXT_MENU) {
+            sheet = MilaSheet.NONE
+        }
         if (switchingProfile && profileSwitchSoundEnabled) {
             // Audio setup is outside the click's critical path.
             activity.window.decorView.post { playProfileSwitchSound() }
@@ -3122,10 +3125,16 @@ class BrowserController(
         }
         when (sheet) {
             MilaSheet.PAGE_CONTEXT_MENU -> dismissPageContextMenu()
-            MilaSheet.CLOSE_TAB -> cancelCloseTab()
+            MilaSheet.CLOSE_TAB -> {
+                cancelCloseTab()
+                sheet = MilaSheet.NONE
+            }
+            MilaSheet.PROFILE_EDITOR -> {
+                cancelProfileEditor()
+                sheet = MilaSheet.NONE
+            }
             MilaSheet.PROFILE_TOOLS, MilaSheet.TABS_TOOLS, MilaSheet.BROWSER_MENU ->
-                sheet = toolsExitDestination(sheet)
-            MilaSheet.PROFILE_EDITOR -> cancelProfileEditor()
+                sheet = MilaSheet.NONE
             MilaSheet.NONE -> Unit
             else -> sheet = MilaSheet.NONE
         }
@@ -6355,7 +6364,7 @@ class BrowserController(
                 val resolver = activity.contentResolver
                 val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
                 val displayName = item.title.ifBlank { source.name.substringAfter("__", source.name) }
-                val relativePath = "Download/Mila Browse/"
+                val relativePath = "Download/"
                 val projection = arrayOf(MediaStore.Downloads._ID)
                 val selection = "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?"
                 val selectionArgs = arrayOf(displayName, relativePath)

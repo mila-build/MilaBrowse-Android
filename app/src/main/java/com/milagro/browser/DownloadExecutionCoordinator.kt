@@ -13,10 +13,15 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.os.PersistableBundle
 import android.os.Handler
 import android.os.IBinder
@@ -30,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -49,6 +55,74 @@ internal object DownloadExecutionCoordinator {
     private const val NOTIFICATION_CHANNEL_ID = "mila_download_transfers"
     internal const val NOTIFICATION_CHANNEL = NOTIFICATION_CHANNEL_ID
     internal const val NOTIFICATION_ID_BASE = 52_000
+    private val publishedDownloadKeys = ConcurrentHashMap.newKeySet<String>()
+    private val publishScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Copy finished downloads to the public Downloads folder so Files can see them. */
+    fun publishCompleted(context: Context, records: List<DownloadRecord>) {
+        if (records.isEmpty()) return
+        val app = context.applicationContext
+        records.filter { it.status == "Complete" }.forEach { record ->
+            val path = record.filePath?.takeIf { it.isNotBlank() } ?: return@forEach
+            if (!publishedDownloadKeys.add(path)) return@forEach
+            publishScope.launch {
+                runCatching { publishOne(app, record, path) }
+                    .onFailure { publishedDownloadKeys.remove(path) }
+            }
+        }
+    }
+
+    private fun publishOne(app: Context, record: DownloadRecord, path: String) {
+        val source = File(path)
+        if (!source.isFile) return
+        val displayName = record.title.ifBlank { source.name.substringAfter("__", source.name) }
+        val mimeType = record.mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = app.contentResolver
+            val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val relativePath = Environment.DIRECTORY_DOWNLOADS + "/"
+            val projection = arrayOf(MediaStore.Downloads._ID)
+            val selection = "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?"
+            resolver.query(
+                collection,
+                projection,
+                selection,
+                arrayOf(displayName, relativePath),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) return
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri: Uri = resolver.insert(collection, values) ?: return
+            resolver.openOutputStream(uri)?.use { out ->
+                source.inputStream().use { it.copyTo(out) }
+            }
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } else {
+            @Suppress("DEPRECATION")
+            val directory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!directory.exists()) directory.mkdirs()
+            val target = File(directory, displayName)
+            if (!target.exists()) {
+                source.inputStream().use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            MediaScannerConnection.scanFile(
+                app,
+                arrayOf(target.absolutePath),
+                arrayOf(mimeType),
+                null
+            )
+        }
+    }
 
     fun ensureActive(context: Context, profileId: String, wifiOnly: Boolean) {
         if (profileId.isBlank() || profileId == "private") return
@@ -218,9 +292,18 @@ internal object DownloadExecutionCoordinator {
                 "Downloading ${activeRecords.size} ${if (activeRecords.size == 1) "file" else "files"}"
             else -> "${pausedRecords.size} paused ${if (pausedRecords.size == 1) "download" else "downloads"}"
         }
+        val combinedPercent = if (activeRecords.size > 1 &&
+            activeRecords.all { it.totalBytes > 0L && it.progressPercent != null }
+        ) {
+            val total = activeRecords.sumOf { it.totalBytes }.coerceAtLeast(1L)
+            val done = activeRecords.sumOf { it.downloadedBytes.coerceAtLeast(0L) }
+            ((done.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+        } else null
         val text = when {
             first == null -> fallbackLabel
             records.size == 1 -> statusLine(first)
+            combinedPercent != null ->
+                first.title.ifBlank { "Download" } + " · $combinedPercent% · +${records.size - 1} more"
             else -> first.title.ifBlank { "Download" } + " · +${records.size - 1} more"
         }
         val builder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
@@ -236,11 +319,12 @@ internal object DownloadExecutionCoordinator {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(pendingIntent)
         if (first != null) {
-            val percent = first.progressPercent
+            val percent = combinedPercent ?: first.progressPercent
             when {
-                first.status == "Downloading" && percent != null ->
+                (first.status == "Downloading" || activeRecords.isNotEmpty()) && percent != null ->
                     builder.setProgress(100, percent, false)
-                first.status == "Downloading" -> builder.setProgress(0, 0, true)
+                first.status == "Downloading" || activeRecords.isNotEmpty() ->
+                    builder.setProgress(0, 0, true)
                 percent != null -> builder.setProgress(100, percent, false)
                 else -> Unit
             }
@@ -369,6 +453,7 @@ class ProfileDownloadUidtJobService : JobService() {
             if (engines[params.jobId] !== engine) return@Runnable
             engine.pendingTransferRecords { records ->
                 if (engines[params.jobId] !== engine) return@pendingTransferRecords
+                DownloadExecutionCoordinator.publishCompleted(this, records)
                 if (records.isEmpty()) {
                     DownloadExecutionCoordinator.clearPausedTransfers(this, profileId)
                     runs.remove(params.jobId)
@@ -490,6 +575,7 @@ class ProfileDownloadForegroundService : Service() {
             if (engines[profileId] !== engine) return@Runnable
             engine.pendingTransferRecords { records ->
                 if (engines[profileId] !== engine) return@pendingTransferRecords
+                DownloadExecutionCoordinator.publishCompleted(this, records)
                 if (records.isEmpty()) {
                     removeProfile(profileId)
                 } else {
