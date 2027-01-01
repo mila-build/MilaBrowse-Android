@@ -27,6 +27,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -4055,6 +4056,7 @@ private fun SettingsScreen(controller: BrowserController) {
                         if (donateExpanded) {
                             Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6), modifier = Modifier.padding(top = MilaTokens.Space.dp6, start = MilaTokens.Space.dp6, end = MilaTokens.Space.dp6)) {
                                 Text("Any amount is welcome.", fontSize = MilaTokens.Type.label)
+                                Text("EVM address", fontSize = MilaTokens.Type.tiny, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)
@@ -6430,10 +6432,6 @@ private fun ProfileMoreToolsContent(
             Triple("Bookmark page", Icons.Default.BookmarkBorder) {
                 controller.sheet = MilaSheet.NONE
                 controller.addBookmark()
-            },
-            Triple("Save offline", Icons.Default.Download) {
-                controller.sheet = MilaSheet.NONE
-                controller.saveCurrentPageOffline()
             }
         )
         "Activity" -> buildList {
@@ -7918,7 +7916,14 @@ private fun SharedSheetContent(
                                 ),
                                 targetOffsetY = { height -> height / 4 }
                             ))
-                ).using(sizeTransform = null)
+                ).using(
+                    SizeTransform(clip = false) { _, _ ->
+                        tween(
+                            durationMillis = MilaTokens.Motion.transition.coerceAtMost(180),
+                            easing = FastOutSlowInEasing
+                        )
+                    }
+                )
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
             }
