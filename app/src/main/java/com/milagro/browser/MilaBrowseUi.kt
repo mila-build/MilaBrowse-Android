@@ -6630,7 +6630,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                     Box(
                         Modifier.fillMaxWidth().height(MilaTokens.Space.dp120),
                         contentAlignment = Alignment.Center
-                    ) { CircularProgressIndicator() }
+                    ) { androidx.compose.material3.CircularProgressIndicator() }
                 }
             },
             confirmButton = {
