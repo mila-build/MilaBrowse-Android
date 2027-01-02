@@ -332,6 +332,8 @@ class BrowserController(
     // Tabs that were active when a tab/profile switch started. Their capture is
     // accepted even after the selection moves, so the outgoing card stays fresh.
     private val previewCaptureOutgoingTabs = mutableSetOf<String>()
+    private val previewCaptureLastAt = mutableMapOf<String, Long>()
+    private val previewCaptureLastUrl = mutableMapOf<String, String>()
     // High-frequency renderer progress is isolated per tab so it cannot invalidate
     // the global tabs SnapshotStateList and rebind the browser surface on every tick.
     private val tabProgressStates = mutableMapOf<String, MutableState<Int>>()
@@ -583,6 +585,14 @@ class BrowserController(
     var profileDraftGroupIconKey by mutableStateOf("folder")
     var profileDraftToolbarGradientIndex by mutableIntStateOf(0)
     var profileDraftOmniboxLoadingStyle by mutableStateOf(DEFAULT_PAGE_LOADING_STYLE)
+    var offlineSaveDialogPage by mutableStateOf<MilaOfflinePage?>(null)
+    private data class PendingFileChooserRequest(
+        val tabId: String,
+        val callback: ValueCallback<Array<Uri>>,
+        val params: WebChromeClient.FileChooserParams
+    )
+    private var pendingFileChooserRequest: PendingFileChooserRequest? = null
+    private val fileChooserCameraRequestCode = 65516
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var fileChooserTabId: String? = null
     private var fullscreenVideoView: View? = null
@@ -1000,6 +1010,9 @@ class BrowserController(
         previewCaptureJobs.values.toList().forEach { it.cancel() }
         previewCaptureJobs.clear()
         previewCaptureOutgoingTabs.clear()
+        previewCaptureLastAt.clear()
+        previewCaptureLastUrl.clear()
+        pendingFileChooserRequest = null
         previewCaptureVersions.keys.toList().forEach { tabId ->
             previewCaptureVersions[tabId] = (previewCaptureVersions[tabId] ?: 0L) + 1L
         }
@@ -1647,19 +1660,21 @@ class BrowserController(
                     ) {
                         null
                     } else {
-                        offlinePages.add(0, MilaOfflinePage(
+                        val savedPage = MilaOfflinePage(
                             id = id,
                             profileId = profileId,
                             title = title,
                             url = pageUrl,
                             contentPath = output.absolutePath,
                             savedAt = System.currentTimeMillis()
-                        ))
+                        )
+                        offlinePages.add(0, savedPage)
                         val removedPaths = mutableListOf<String>()
                         while (offlinePages.size > 100) {
                             removedPaths += offlinePages.removeAt(offlinePages.lastIndex).contentPath
                         }
                         persistOfflinePages()
+                        offlineSaveDialogPage = savedPage
                         toastText = "Article text saved offline; images and interactive content are not stored"
                         removedPaths
                     }
@@ -1671,6 +1686,16 @@ class BrowserController(
                 evictedPaths.forEach { path -> runCatching { File(path).delete() } }
             }
         }
+    }
+
+    fun dismissOfflineSaveDialog() {
+        offlineSaveDialogPage = null
+    }
+
+    fun viewSavedOfflinePage() {
+        val page = offlineSaveDialogPage
+        offlineSaveDialogPage = null
+        if (page != null) openOfflinePage(page.id)
     }
 
     fun openOfflinePage(id: String) {
@@ -2092,7 +2117,9 @@ class BrowserController(
                 return
             }
         }
-        if (!tabCreationGate.accept(profileId, url, privateMode, android.os.SystemClock.elapsedRealtime())) return
+        if (url != "about:blank" &&
+            !tabCreationGate.accept(profileId, url, privateMode, android.os.SystemClock.elapsedRealtime())
+        ) return
         createTabInternal(
             if (privateMode) "private" else profileId,
             url,
@@ -2205,9 +2232,8 @@ class BrowserController(
 
     fun requestCloseTab(tabId: String) {
         closeTabReturnsToProfiles = sheet == MilaSheet.PROFILES
-        if (confirmCloseTabs) {
+        if (confirmCloseTabs && dialogsEnabled) {
             pendingCloseTabId = tabId
-            sheet = MilaSheet.CLOSE_TAB
         } else {
             closeTab(tabId)
         }
@@ -3191,22 +3217,37 @@ class BrowserController(
     }
 
     fun goHome() {
-        if (homePageMode == "History") {
-            sheet = MilaSheet.NONE
-            screen = MilaScreen.HISTORY
-            return
-        }
-        if (homePageMode == "New tab") {
-            sheet = MilaSheet.NONE
-            createTab("about:blank")
-            return
-        }
-        if (homePageMode == "Start page") {
-            val raw = startPageUrl.trim()
-            val startUrl = if (raw.contains("://")) raw else if (raw.isNotBlank()) "https://$raw" else ""
-            if (isHttpOrHttpsUrl(startUrl)) {
+        when (homePageMode) {
+            "History" -> {
+                navigateToScreen(MilaScreen.HISTORY)
+                return
+            }
+            "New tab" -> {
                 sheet = MilaSheet.NONE
-                navigate(startUrl)
+                if (privateMode) {
+                    createTabInternal("private", "about:blank", true, "private")
+                    screen = MilaScreen.BROWSER
+                } else {
+                    createTab("about:blank")
+                }
+                return
+            }
+            "Start page" -> {
+                val raw = startPageUrl.trim()
+                if (raw.isBlank()) {
+                    toastText = "Add a Start page URL in Settings > Search & home"
+                    sheet = MilaSheet.NONE
+                    screen = MilaScreen.SETTINGS
+                    return
+                }
+                val startUrl = if (raw.contains("://")) raw else "https://$raw"
+                if (isHttpOrHttpsUrl(startUrl)) {
+                    sheet = MilaSheet.NONE
+                    screen = MilaScreen.BROWSER
+                    navigate(startUrl)
+                    return
+                }
+                toastText = "The Start page URL is not valid. Use http or https."
                 return
             }
         }
@@ -4726,7 +4767,10 @@ class BrowserController(
             screen != MilaScreen.BROWSER ||
             (sheet != MilaSheet.NONE && !allowWhileSheetOpen) ||
             (!outgoingCapture && activeTabId != tabId)
-        ) return
+        ) {
+            previewCaptureOutgoingTabs.remove(tabId)
+            return
+        }
 
         previewCaptureRunnables.remove(tabId)?.let(webViewUpdateHandler::removeCallbacks)
         lateinit var captureRunnable: Runnable
@@ -4778,6 +4822,16 @@ class BrowserController(
             complete()
             return
         }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (tab.thumbnailPath != null && previewCaptureLastUrl[tab.id] == tab.url &&
+            now - (previewCaptureLastAt[tab.id] ?: 0L) < 1800L
+        ) {
+            previewCaptureOutgoingTabs.remove(tab.id)
+            complete()
+            return
+        }
+        previewCaptureLastAt[tab.id] = now
+        previewCaptureLastUrl[tab.id] = tab.url
         // Allocate a new generation before the asynchronous PixelCopy request.
         // Navigation or a newer capture invalidates this request immediately.
         val captureToken = (previewCaptureVersions[tab.id] ?: 0L) + 1L
@@ -4788,6 +4842,7 @@ class BrowserController(
         val bitmap = try {
             createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565)
         } catch (_: Throwable) {
+            previewCaptureOutgoingTabs.remove(tab.id)
             complete()
             return
         }
@@ -4843,6 +4898,7 @@ class BrowserController(
             )
         } catch (error: Throwable) {
             bitmap.recycle()
+            previewCaptureOutgoingTabs.remove(tab.id)
             if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 Log.w("MilaBrowsePreview", "PIXEL_COPY_REQUEST_FAILED tab=${tab.id}", error)
             }
@@ -4858,6 +4914,7 @@ class BrowserController(
         allowWhileSheetOpen: Boolean = false
     ) {
         if (previewCaptureVersions[tab.id] != token) {
+            previewCaptureOutgoingTabs.remove(tab.id)
             bitmap.recycle()
             runCatching { onComplete?.invoke() }
             return
@@ -4873,7 +4930,7 @@ class BrowserController(
                     throw IOException("Could not create tab preview directory")
                 }
                 val encoded = FileOutputStream(temporaryFile).use { output ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
                 }
                 if (!encoded) {
                     temporaryFile.delete()
@@ -5272,8 +5329,34 @@ class BrowserController(
         cancelFileChooserForTab()
         fileChooserCallback = callback
         fileChooserTabId = tabId
+        if (params.isCaptureEnabled &&
+            androidx.core.content.ContextCompat.checkSelfPermission(activity, android.Manifest.permission.CAMERA) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingFileChooserRequest = PendingFileChooserRequest(tabId, callback, params)
+            runCatching {
+                activity.requestPermissions(
+                    arrayOf(android.Manifest.permission.CAMERA),
+                    fileChooserCameraRequestCode
+                )
+            }.onFailure {
+                pendingFileChooserRequest = null
+                launchAndroidFilePicker(tabId, callback, params)
+            }
+            return true
+        }
+        return launchAndroidFilePicker(tabId, callback, params)
+    }
+
+    private fun launchAndroidFilePicker(
+        tabId: String,
+        callback: ValueCallback<Array<Uri>>,
+        params: WebChromeClient.FileChooserParams
+    ): Boolean {
         val documentIntent = try {
             params.createIntent().apply {
+                if (type.isNullOrBlank()) type = "*/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -5286,7 +5369,10 @@ class BrowserController(
             return true
         }
 
-        if (!params.isCaptureEnabled) {
+        val cameraPermissionGranted =
+            androidx.core.content.ContextCompat.checkSelfPermission(activity, android.Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        if (!params.isCaptureEnabled || !cameraPermissionGranted) {
             return runCatching {
                 openFilePicker(documentIntent)
                 true
@@ -5438,6 +5524,9 @@ class BrowserController(
         ownerTabId != null && ownerTabId == requestedTabId
 
     private fun cancelFileChooserForTab(tabId: String? = null) {
+        if (tabId == null || pendingFileChooserRequest?.tabId == tabId) {
+            pendingFileChooserRequest = null
+        }
         val ownerTabId = fileChooserTabId ?: return
         if (tabId != null && !isCallbackOwnedByTab(ownerTabId, tabId)) return
         val callback = fileChooserCallback
@@ -5609,6 +5698,22 @@ class BrowserController(
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
+        if (requestCode == fileChooserCameraRequestCode) {
+            val pending = pendingFileChooserRequest
+            pendingFileChooserRequest = null
+            if (pending == null || fileChooserCallback !== pending.callback) return
+            val ownerAlive = tabs.any { it.id == pending.tabId } &&
+                webViews.containsKey(pending.tabId) &&
+                !activity.isFinishing && !activity.isDestroyed
+            if (!ownerAlive) {
+                fileChooserCallback = null
+                fileChooserTabId = null
+                runCatching { pending.callback.onReceiveValue(null) }
+                return
+            }
+            launchAndroidFilePicker(pending.tabId, pending.callback, pending.params)
+            return
+        }
         if (!isCurrentPermissionRequestResult(pendingRuntimePermissionRequestCode, requestCode)) return
         pendingRuntimePermissionRequestCode = null
         if (!hasLivePermissionOwner()) {
@@ -8235,24 +8340,35 @@ class BrowserController(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val roleManager = activity.getSystemService(RoleManager::class.java)
             if (roleManager != null) {
-                val roleHeld = runCatching {
-                    roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER) &&
-                        roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)
+                val roleAvailable = runCatching {
+                    roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER)
+                }.getOrDefault(false)
+                val roleHeld = roleAvailable && runCatching {
+                    roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)
                 }.getOrDefault(false)
                 if (roleHeld) {
                     toastText = "Mila Browse is already the default browser"
                     return
                 }
-                val roleIntent = runCatching {
-                    roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
-                }.getOrNull()
-                if (roleIntent != null) {
-                    val openedRoleChooser = runCatching {
-                        activity.startActivity(roleIntent)
-                    }.isSuccess
-                    if (openedRoleChooser) {
-                        toastText = "Choose Mila Browse as your default browser"
-                        return
+                // Android hides the role request dialog after the user declines it
+                // twice. After that, open Android's own default-apps screen so the
+                // user can still pick Mila Browse.
+                val promptCount = prefs.getInt("defaultBrowserRolePromptCount", 0)
+                if (roleAvailable && promptCount < 2) {
+                    val roleIntent = runCatching {
+                        roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
+                    }.getOrNull()
+                    if (roleIntent != null) {
+                        val openedRoleChooser = runCatching {
+                            activity.startActivityForResult(roleIntent, 4012)
+                        }.isSuccess
+                        if (openedRoleChooser) {
+                            prefs.edit()
+                                .putInt("defaultBrowserRolePromptCount", promptCount + 1)
+                                .apply()
+                            toastText = "Choose Mila Browse as your default browser"
+                            return
+                        }
                     }
                 }
             }

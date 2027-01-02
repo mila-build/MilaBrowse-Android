@@ -199,37 +199,51 @@ internal const val MILA_PULL_REFRESH_LOADING_SHAPES = 7
 internal fun milaPullRefreshIndicatorOffsetDp(progress: Float): Float =
     10f + 38f * progress.coerceIn(0f, 1f)
 
-/** Radius of one of the seven Play Store style loading shapes in polar form. */
-private fun milaLoadingShapeRadius(shape: Int, angle: Float): Float {
-    val twoPi = (PI * 2.0).toFloat()
-    val polygon: (Int, Float) -> Float = { sides, rotation ->
-        val sector = twoPi / sides
-        val wrapped = ((angle + rotation) % sector + sector) % sector
-        val denominator = cos(wrapped - sector / 2f)
-        if (abs(denominator) < 0.001f) 1f else (cos(PI.toFloat() / sides) / denominator).coerceIn(0.5f, 1f)
+/**
+ * One clean loading shape per phase: circle, block, triangle, star, pentagon,
+ * hexagon and octagon. Shapes are drawn as real geometry, not blended rings.
+ */
+internal fun milaLoadingShapePath(shape: Int, center: Offset, radius: Float): Path {
+    val path = Path()
+    fun addPolygon(sides: Int, startAngleDeg: Double) {
+        for (i in 0 until sides) {
+            val a = Math.toRadians(startAngleDeg + i * 360.0 / sides)
+            val x = center.x + cos(a).toFloat() * radius
+            val y = center.y + sin(a).toFloat() * radius
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
     }
-    return when (shape % MILA_PULL_REFRESH_LOADING_SHAPES) {
-        // Seven clean convex morph targets: circle, square, triangle, diamond,
-        // pentagon, hexagon, octagon. A positive rotation puts the triangle and
-        // pentagon point at the top instead of upside down.
-        0 -> 1f
-        1 -> polygon(4, 0f) // Square
-        2 -> polygon(3, PI.toFloat() / 2f) // Triangle pointing up
-        3 -> polygon(4, PI.toFloat() / 4f) // Diamond
-        4 -> polygon(5, PI.toFloat() / 2f) // Pentagon
-        5 -> polygon(6, 0f) // Hexagon
-        else -> polygon(8, PI.toFloat() / 8f) // Octagon
+    when (((shape % MILA_PULL_REFRESH_LOADING_SHAPES) + MILA_PULL_REFRESH_LOADING_SHAPES) % MILA_PULL_REFRESH_LOADING_SHAPES) {
+        0 -> {
+            val steps = 72
+            for (i in 0 until steps) {
+                val a = Math.toRadians(i * 360.0 / steps)
+                val x = center.x + cos(a).toFloat() * radius
+                val y = center.y + sin(a).toFloat() * radius
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+        }
+        1 -> addPolygon(4, -90.0) // Block / square
+        2 -> addPolygon(3, -90.0) // Triangle pointing up
+        3 -> {
+            // Five-point star with sharp tips.
+            val points = 10
+            for (i in 0 until points) {
+                val a = Math.toRadians(-90.0 + i * 360.0 / points)
+                val r = if (i % 2 == 0) radius else radius * 0.46f
+                val x = center.x + cos(a).toFloat() * r
+                val y = center.y + sin(a).toFloat() * r
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+        }
+        4 -> addPolygon(5, -90.0) // Pentagon pointing up
+        5 -> addPolygon(6, -90.0) // Hexagon
+        else -> addPolygon(8, -67.5) // Octagon
     }
-}
-
-private fun milaLoadingShapePoint(phase: Float, angle: Float, radius: Float): Offset {
-    val from = phase.toInt()
-    val t = phase - from
-    val eased = t * t * (3f - 2f * t)
-    val rFrom = milaLoadingShapeRadius(from, angle)
-    val rTo = milaLoadingShapeRadius(from + 1, angle)
-    val r = (rFrom + (rTo - rFrom) * eased) * radius
-    return Offset(cos(angle) * r, sin(angle) * r)
+    return path
 }
 
 @Composable
@@ -264,7 +278,7 @@ internal fun MilaPullRefreshMorphIndicator(
             while (isActive) {
                 shapePhase.animateTo(
                     targetValue = MILA_PULL_REFRESH_LOADING_SHAPES.toFloat(),
-                    animationSpec = tween(durationMillis = 1900, easing = LinearEasing)
+                    animationSpec = tween(durationMillis = 2800, easing = LinearEasing)
                 )
                 shapePhase.snapTo(0f)
             }
@@ -304,18 +318,10 @@ internal fun MilaPullRefreshMorphIndicator(
             val strokeWidth = 3.6.dp.toPx()
 
             if (isRefreshing) {
-                // Google Play Store style shape morph: up to seven shapes while loading.
-                val path = Path()
-                val sampleCount = 72
-                val phase = shapePhase.value
-                for (index in 0..sampleCount) {
-                    val angle = (index / sampleCount.toFloat()) * (PI.toFloat() * 2f)
-                    val point = milaLoadingShapePoint(phase, angle, radius)
-                    val x = center.x + point.x
-                    val y = center.y + point.y
-                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                path.close()
+                // Exact shape geometry: circle, block, triangle, star, pentagon,
+                // hexagon and octagon. No shape bending between phases.
+                val shapeIndex = shapePhase.value.toInt().coerceIn(0, MILA_PULL_REFRESH_LOADING_SHAPES - 1)
+                val path = milaLoadingShapePath(shapeIndex, center, radius)
                 rotate(rotation.value, pivot = center) {
                     drawPath(
                         path = path,

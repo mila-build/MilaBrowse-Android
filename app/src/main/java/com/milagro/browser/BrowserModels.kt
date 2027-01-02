@@ -1177,20 +1177,20 @@ internal class TabCreationGate(private val duplicateWindowMs: Long = 400L) {
 
 val milaGradients = listOf(
     // Canonical light/dark neutral gradients replace the old brand and ember fills.
-    MilaGradientPalette("Soft white", 0xFFF8FAFCL, 0xFFB6C2D1L),
-    MilaGradientPalette("Ocean", 0xFF087CA7L, 0xFF42C6A5L),
-    MilaGradientPalette("Sunset", 0xFFF06A4AL, 0xFFFFB347L),
-    MilaGradientPalette("Aurora", 0xFF286CFFL, 0xFF9B5DE5L),
-    MilaGradientPalette("Forest", 0xFF126B52L, 0xFF7CB342L),
-    MilaGradientPalette("Berry", 0xFF8E44ADL, 0xFFE84393L),
-    MilaGradientPalette("Citrus", 0xFFB6C826L, 0xFFFF8C42L),
-    MilaGradientPalette("Midnight", 0xFF232946L, 0xFF3D5A80L),
-    MilaGradientPalette("Glacier", 0xFF1D4ED8L, 0xFF67E8F9L),
-    MilaGradientPalette("Black", 0xFF000000L, 0xFF3F3F46L),
-    MilaGradientPalette("Cotton Candy", 0xFF8B5CF6L, 0xFFF0ABFCL),
-    MilaGradientPalette("Desert", 0xFFC2410CL, 0xFFEAB308L),
-    MilaGradientPalette("Peacock", 0xFF0F766EL, 0xFF6366F1L),
-    MilaGradientPalette("Graphite", 0xFF374151L, 0xFF9CA3AFL)
+    MilaGradientPalette("Soft white", 0xFFF5F8FCL, 0xFFB6C2D1L),
+    MilaGradientPalette("Ocean", 0xFF52A3C1L, 0xFF7BD7C0L),
+    MilaGradientPalette("Sunset", 0xFFF49780L, 0xFFFFCA7EL),
+    MilaGradientPalette("Aurora", 0xFF6898FFL, 0xFFB98EEDL),
+    MilaGradientPalette("Forest", 0xFF599786L, 0xFFA3CA7BL),
+    MilaGradientPalette("Berry", 0xFFB07CC6L, 0xFFEF7BB3L),
+    MilaGradientPalette("Citrus", 0xFFCCD867L, 0xFFFFAE7BL),
+    MilaGradientPalette("Midnight", 0xFF65697EL, 0xFF778CA6L),
+    MilaGradientPalette("Glacier", 0xFF6183E4L, 0xFF95EFFBL),
+    MilaGradientPalette("Black", 0xFF383838L, 0xFF69696FL),
+    MilaGradientPalette("Cotton Candy", 0xFFAE8DF9L, 0xFFF4C4FDL),
+    MilaGradientPalette("Desert", 0xFFD47A55L, 0xFFF0CA52L),
+    MilaGradientPalette("Peacock", 0xFF579F9AL, 0xFF9294F5L),
+    MilaGradientPalette("Graphite", 0xFF737A85L, 0xFFBABFC7L)
 )
 
 internal val accentStrengthOptions = listOf("Subtle", "Soft", "Medium", "Strong")
@@ -1277,6 +1277,20 @@ internal fun accentColorForStrength(color: Int, strength: String): Int {
     return (alpha shl 24) or (red shl 16) or (green shl 8) or blue
 }
 
+/** Blend legacy vivid profile colors toward white so every profile uses a soft accent. */
+internal fun milaSoftProfileAccent(color: Int, strength: String): Int {
+    val resolved = accentColorForStrength(color, strength)
+    if (milaPalettes.any { it.color.toInt() == color }) return resolved
+    val blend = 0.22f
+    val alpha = (resolved ushr 24) and 0xFF
+    fun soften(channel: Int): Int =
+        (channel + (255 - channel) * blend).roundToInt().coerceIn(0, 255)
+    val red = soften((resolved ushr 16) and 0xFF)
+    val green = soften((resolved ushr 8) and 0xFF)
+    val blue = soften(resolved and 0xFF)
+    return (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+}
+
 /** Live scale factors for the shared app icon and corner system. */
 internal fun milaIconScaleForMode(mode: String): Float = when (mode) {
     "Standard" -> 1f
@@ -1292,36 +1306,36 @@ internal fun milaCornerScaleForStyle(style: String): Float = when (style) {
 internal fun normalizePageTextSize(value: Int): Int = value.coerceIn(80, 150)
 
 val milaPalettes = listOf(
-    MilaPalette("Ocean", 0xFF4285F4L),
-    MilaPalette("Sage", 0xFF34A853L),
-    MilaPalette("Rose", 0xFFEA4335L),
-    MilaPalette("Amber", 0xFFFBBC05L),
-    MilaPalette("Lavender", 0xFF7C75D8L),
-    MilaPalette("Slate", 0xFF64748BL),
-    MilaPalette("Mint", 0xFF10B981L),
-    MilaPalette("Coral", 0xFFF97316L),
-    MilaPalette("Teal", 0xFF0891B2L),
-    MilaPalette("Plum", 0xFFA855F7L),
-    MilaPalette("Sky", 0xFF0EA5E9L),
-    MilaPalette("Forest", 0xFF16834AL),
-    MilaPalette("Cranberry", 0xFFBE3455L),
-    MilaPalette("Citrus", 0xFF9AAB24L),
-    MilaPalette("Indigo", 0xFF4F46E5L),
-    MilaPalette("Orchid", 0xFFBE5AA5L),
-    MilaPalette("Copper", 0xFFB86A3CL),
-    MilaPalette("Ice", 0xFF4AA6BCL),
-    MilaPalette("Midnight", 0xFF334155L),
-    MilaPalette("Peach", 0xFFE58C72L),
-    MilaPalette("Berry", 0xFF9333EAL),
-    MilaPalette("Sunrise", 0xFFDE6E4BL),
-    MilaPalette("Lagoon", 0xFF0F766EL),
-    MilaPalette("Graphite", 0xFF475569L),
-    MilaPalette("Lilac", 0xFF9B8AFBL),
-    MilaPalette("Ruby", 0xFFBE123CL),
-    MilaPalette("Lime", 0xFF65A30DL),
-    MilaPalette("Azure", 0xFF2563EBL),
-    MilaPalette("Moss", 0xFF6B7F3AL),
-    MilaPalette("Soft white", 0xFFF8FAFCL, 0xFFB6C2D1L)
+    MilaPalette("Ocean", 0xFF86B1F8L),
+    MilaPalette("Sage", 0xFF7DC791L),
+    MilaPalette("Rose", 0xFFF2877EL),
+    MilaPalette("Amber", 0xFFFCD45FL),
+    MilaPalette("Lavender", 0xFFABA7E6L),
+    MilaPalette("Slate", 0xFF9CA6B5L),
+    MilaPalette("Mint", 0xFF66D2AEL),
+    MilaPalette("Coral", 0xFFFBA56AL),
+    MilaPalette("Teal", 0xFF61B9CEL),
+    MilaPalette("Plum", 0xFFC792FAL),
+    MilaPalette("Sky", 0xFF65C5F1L),
+    MilaPalette("Forest", 0xFF6AB08BL),
+    MilaPalette("Cranberry", 0xFFD57D92L),
+    MilaPalette("Citrus", 0xFFBEC973L),
+    MilaPalette("Indigo", 0xFF8E89EEL),
+    MilaPalette("Orchid", 0xFFD595C5L),
+    MilaPalette("Copper", 0xFFD2A082L),
+    MilaPalette("Ice", 0xFF8BC6D4L),
+    MilaPalette("Midnight", 0xFF7C8592L),
+    MilaPalette("Peach", 0xFFEEB5A5L),
+    MilaPalette("Berry", 0xFFBA7CF2L),
+    MilaPalette("Sunrise", 0xFFEAA28CL),
+    MilaPalette("Lagoon", 0xFF65A7A2L),
+    MilaPalette("Graphite", 0xFF89929FL),
+    MilaPalette("Lilac", 0xFFBFB4FCL),
+    MilaPalette("Ruby", 0xFFD56782L),
+    MilaPalette("Lime", 0xFF9CC464L),
+    MilaPalette("Azure", 0xFF739BF2L),
+    MilaPalette("Moss", 0xFFA0AD81L),
+    MilaPalette("Soft white", 0xFFD7E0EBL, 0xFFAFBFD2L)
 )
 
 

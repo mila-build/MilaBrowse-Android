@@ -798,7 +798,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val context = LocalContext.current
     val globalPaletteAccent = milaPalettes[controller.paletteIndex.coerceIn(0, milaPalettes.lastIndex)].color.toInt()
     val baseAccent = Color(globalPaletteAccent)
-    val accent = Color(accentColorForStrength(baseAccent.toArgb(), controller.accentStrength))
+    val accent = Color(milaSoftProfileAccent(baseAccent.toArgb(), controller.accentStrength))
     val amoledTheme = controller.themeMode == "AMOLED"
     val scheme = MilaThemeFactory.colorScheme(
         accent = accent,
@@ -809,7 +809,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     // Apply global strength only at render time, preserving each profile's saved color.
     val profileBaseAccent = controller.activeProfile?.accent?.let(::Color) ?: accent
     val profileAccent = if (controller.privateMode || controller.activeProfile == null) accent
-        else Color(accentColorForStrength(profileBaseAccent.toArgb(), controller.accentStrength))
+        else Color(milaSoftProfileAccent(profileBaseAccent.toArgb(), controller.accentStrength))
     val profileScheme = MilaThemeFactory.withAccent(scheme, profileAccent)
     val screenScheme = if (controller.screen == MilaScreen.SETTINGS) scheme else profileScheme
     val overlayScheme = MilaThemeFactory.profileOverlay(screenScheme, profileAccent)
@@ -1715,6 +1715,53 @@ private fun BrowserScreen(controller: BrowserController) {
                 TextButton(onClick = controller::dismissPendingDownload) {
                     Text("Cancel")
                 }
+            }
+        )
+    }
+
+    val closingTabId = controller.pendingCloseTabId
+    if (closingTabId != null && controller.dialogsEnabled) {
+        val closingTab = controller.tabs.firstOrNull { it.id == closingTabId }
+        MilaCompactDialog(
+            onDismissRequest = controller::cancelCloseTab,
+            headerIcon = Icons.Default.Tab,
+            title = { Text("Close tab?") },
+            headerSupportingText = closingTab?.title?.takeIf { it.isNotBlank() && it != "New tab" } ?: "Selected tab",
+            text = {
+                Text(
+                    "This closes the selected tab.",
+                    fontSize = MilaTokens.Type.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = controller::confirmCloseTab) { Text("Close tab") }
+            },
+            dismissButton = {
+                TextButton(onClick = controller::cancelCloseTab) { Text("Cancel") }
+            }
+        )
+    }
+
+    val savedOfflinePage = controller.offlineSaveDialogPage
+    if (savedOfflinePage != null && controller.dialogsEnabled) {
+        MilaCompactDialog(
+            onDismissRequest = controller::dismissOfflineSaveDialog,
+            headerIcon = Icons.Default.Article,
+            title = { Text("Saved offline") },
+            headerSupportingText = savedOfflinePage.title,
+            text = {
+                Text(
+                    "The article text is saved. Images and interactive content are not stored.",
+                    fontSize = MilaTokens.Type.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = controller::viewSavedOfflinePage) { Text("View") }
+            },
+            dismissButton = {
+                TextButton(onClick = controller::dismissOfflineSaveDialog) { Text("Close") }
             }
         )
     }
@@ -2918,7 +2965,14 @@ private fun SearchField(
             Box {
                 Box(
                     modifier = Modifier.size(MilaTokens.Space.dp34).clip(CircleShape)
-                        .milaButtonAction("Search engine $searchEngine", onClick = { engineMenuExpanded = true }),
+                        .milaButtonAction("Search engine $searchEngine", onClick = {
+                            // Close the Home keyboard first so the provider menu
+                            // floats in a stable position instead of jumping.
+                            keyboardController?.hide()
+                            searchInput.clearFocus()
+                            focusManager.clearFocus(force = true)
+                            engineMenuExpanded = true
+                        }),
                     contentAlignment = Alignment.Center
                 ) {
                     SearchEngineMark(searchEngine, size = MilaTokens.Space.dp21)
@@ -3036,22 +3090,10 @@ private object MilaTabPreviewBitmapCache {
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
     }
-    private val latestByTab = LinkedHashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
     @Synchronized
-    internal fun getForTab(tabId: String): androidx.compose.ui.graphics.ImageBitmap? = latestByTab[tabId]
-    @Synchronized
-    internal fun putForTab(tabId: String, path: String, bitmap: androidx.compose.ui.graphics.ImageBitmap) {
-        cache.put(path, bitmap)
-        latestByTab.remove(tabId)
-        latestByTab[tabId] = bitmap
-        while (latestByTab.size > 24) {
-            val oldestKey = latestByTab.keys.firstOrNull() ?: break
-            latestByTab.remove(oldestKey)
-        }
-    }
-
     fun get(path: String): androidx.compose.ui.graphics.ImageBitmap? = cache.get(path)
 
+    @Synchronized
     fun put(path: String, bitmap: androidx.compose.ui.graphics.ImageBitmap) {
         cache.put(path, bitmap)
     }
@@ -3086,7 +3128,6 @@ private fun TabPreviewCard(
         if (showPreview && !blankTab) {
             previewPath?.takeIf { it.isNotBlank() }
                 ?.let { path -> MilaTabPreviewBitmapCache.get(path) }
-                ?: MilaTabPreviewBitmapCache.getForTab(tab.id)
         } else null
     }
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
@@ -3101,7 +3142,11 @@ private fun TabPreviewCard(
             value = cachedPreview
             return@produceState
         }
-        if (previewPath.isNullOrBlank()) return@produceState
+        if (previewPath.isNullOrBlank()) {
+            value = null
+            return@produceState
+        }
+        val pathToDecode = previewPath
         val decoded = withContext(Dispatchers.IO) {
             runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -3112,11 +3157,11 @@ private fun TabPreviewCard(
                 // Decode close to display size for a sharp card and keep
                 // RGB_565 so each preview uses half the bitmap memory.
                 var sampleSize = 1
-                while (bounds.outWidth / sampleSize > 640 || bounds.outHeight / sampleSize > 960) {
+                while (bounds.outWidth / sampleSize > 420 || bounds.outHeight / sampleSize > 630) {
                     sampleSize *= 2
                 }
                 val decodedBitmap = BitmapFactory.decodeFile(
-                    previewPath,
+                    pathToDecode,
                     BitmapFactory.Options().apply {
                         inSampleSize = sampleSize
                         inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
@@ -3124,7 +3169,7 @@ private fun TabPreviewCard(
                     }
                 ) ?: return@runCatching null
                 decodedBitmap.asImageBitmap().also {
-                    MilaTabPreviewBitmapCache.putForTab(tab.id, previewPath, it)
+                    MilaTabPreviewBitmapCache.put(pathToDecode, it)
                 }
             }.getOrNull()
         }
@@ -6074,7 +6119,7 @@ private fun DownloadsScreen(controller: BrowserController) {
         selectedProfile?.name ?: "Personal"
     }
     val downloadProfileAccent = selectedProfile?.accent?.let {
-        Color(accentColorForStrength(it, controller.accentStrength))
+        Color(milaSoftProfileAccent(it, controller.accentStrength))
     } ?: LocalMilaProfileAccent.current
     val downloadColorScheme = MilaThemeFactory.withAccent(
         MaterialTheme.colorScheme,
@@ -6158,12 +6203,12 @@ private fun DownloadsScreen(controller: BrowserController) {
                                 downloadsSearchQuery = ""
                                 controller.refreshDownloadsForProfile(profile.id)
                             },
-                        color = if (selected) Color(profile.accent).copy(alpha = 0.16f)
+                        color = if (selected) Color(milaSoftProfileAccent(profile.accent, controller.accentStrength)).copy(alpha = 0.16f)
                             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
                         shape = milaCorner(MilaTokens.Space.dp14),
                         border = androidx.compose.foundation.BorderStroke(
                             if (selected) MilaTokens.Space.dp1 else MilaTokens.Space.dp0_7,
-                            if (selected) Color(profile.accent).copy(alpha = 0.58f)
+                            if (selected) Color(milaSoftProfileAccent(profile.accent, controller.accentStrength)).copy(alpha = 0.58f)
                             else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f)
                         )
                     ) {
@@ -6174,7 +6219,7 @@ private fun DownloadsScreen(controller: BrowserController) {
                         ) {
                             ProfileIconMark(
                                 profileGlyph(profile.iconKey),
-                                tint = Color(profile.accent),
+                                tint = Color(profile.accent).let { Color(milaSoftProfileAccent(it.toArgb(), controller.accentStrength)) },
                                 orbEnabled = profile.iconOrbEnabled,
                                 size = MilaTokens.Space.dp21,
                                 iconSize = MilaTokens.Space.dp12
@@ -7148,10 +7193,7 @@ private fun ProfileMoreToolsContent(
     }
 
     Column(
-        Modifier.fillMaxWidth()
-            .then(if (LocalMilaAnimationsEnabled.current) Modifier.animateContentSize(
-                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
-            ) else Modifier),
+        Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7)
     ) {
         Text(
@@ -7240,7 +7282,7 @@ private fun ProfileMoreToolsContent(
             }
         }
 
-        if (expandedGroup.isNotBlank()) {
+        MilaAnimatedVisibility(visible = expandedGroup.isNotBlank()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = milaCorner(MilaTokens.Space.dp15),
@@ -7918,7 +7960,7 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
                     ) {
                         controller.profiles.forEach { profile ->
                             val selected = profile.id == controller.activeProfileId
-                            val accent = Color(profile.accent)
+                            val accent = Color(milaSoftProfileAccent(profile.accent, controller.accentStrength))
                             val enabled = canOpenIsolatedProfile(profile, controller.profileIsolationAvailable)
                             MilaProfileChip(
                                 name = profile.name,
@@ -8660,8 +8702,16 @@ private fun SharedSheetContent(
         transitionSpec = {
             if (animationsEnabled) {
                 val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(150)
-                (fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) togetherWith
-                    fadeOut(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)))
+                (fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) +
+                    slideInVertically(
+                        animationSpec = tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing),
+                        initialOffsetY = { height -> height / 22 }
+                    ) togetherWith
+                    fadeOut(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) +
+                    slideOutVertically(
+                        animationSpec = tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing),
+                        targetOffsetY = { height -> -height / 26 }
+                    ))
                     .using(sizeTransform = null)
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
