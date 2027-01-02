@@ -86,8 +86,8 @@ Mila Browse brings powerful browsing tools, flexible customization, profile mana
 - ‌Enjoy a dedicated Reader Mode with adjustable text size, line spacing, and light or dark reading themes.
  
 **⚡ Advanced Download Manager**
-‌- Profile-aware download queues.
-‌- Separate Private Mode download handling.
+- Profile-aware download queues.
+- Separate Private Mode download handling.
 - ‌Live download progress
 - ‌Pause and resume supported transfers.
 - ‌Cancel and retry downloads.
@@ -151,6 +151,8 @@ Mila Browse brings powerful browsing tools, flexible customization, profile mana
 - ‌Android download-file handling.
 - ‌Android default-browser integration.
 
-**🎉 So many more features and so many more coming soon**
+**🎉 So many more features and so many more coming soon.**
+
 **Mila Browse isn't just another browser. It's your browsing space, organized your way.**
+
 **Explore freely. Customize everything. Protect your privacy. Take control.**
