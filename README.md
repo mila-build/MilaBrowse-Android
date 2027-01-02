@@ -55,7 +55,7 @@ Mila Browse brings powerful browsing tools, flexible customization, profile mana
 - ‌External application link controls.
 - ‌Profile-specific privacy settings.
 - ‌Private sessions with isolated website data.
-‌- Selective browsing-data cleanup.
+- Selective browsing-data cleanup.
 
 **🧰 Your Browser's Toolbox**
 - ‌Translate webpages.
