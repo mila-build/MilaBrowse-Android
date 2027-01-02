@@ -100,8 +100,13 @@ if "controller.stopCurrentPageLoading()" not in address_toolbar or 'contentDescr
     raise SystemExit("Stop loading must replace Reload in the address toolbar while the active page is loading.")
 if 'tool-clear-cache-scope' in general:
     raise SystemExit("The Clear cache scope warning must not remain as a separate full-width note.")
-if 'helpText = "Clears the shared temporary WebView resource cache across all profiles.' not in general:
-    raise SystemExit("Clear cache must expose its shared WebView resource-cache explanation.")
+if (
+    'helpText = if (controller.privateMode)' not in general
+    or 'Clears temporary cached page resources only.' not in general
+    or 'Clears temporary cached page resources for this Private session only.' not in general
+    or 'item(key = "tool-close-private")' not in general
+):
+    raise SystemExit("Clear cache must explain that it only clears temporary page resources and, in Private Mode, only the Private session; Close private mode must stay in the Browser tools grid.")
 tool_action = section("private fun ToolIconAction(", "private fun TabSelectionOrb(")
 if (
     "if (hasHelp)" not in tool_action
@@ -687,8 +692,9 @@ if (
     or "selectedHistoryIds" not in history
     or "controller.removeHistoryEntries(selectedHistoryIds.toList())" not in history
     or "if (selectionMode) onToggleSelection() else onOpen()" not in history
-    or ".combinedClickable(" not in history
-    or "onLongClick = { if (selectionMode) onToggleSelection() else onStartSelection() }" not in history
+    or ".clickable {" not in history
+    or ".combinedClickable(" in history
+    or "onLongClick" in history
 ):
     raise SystemExit("History must use compact profile-accent rows, tap-only navigation, multi-selection and undoable bulk deletion.")
 downloads = section("private fun DownloadsScreen(", "private fun formatDownloadEta(")

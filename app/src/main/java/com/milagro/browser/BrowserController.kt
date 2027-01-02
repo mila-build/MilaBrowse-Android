@@ -1473,7 +1473,8 @@ class BrowserController(
             query = query,
             history = if (privateMode) emptyList() else historyForCurrentProfile(),
             bookmarks = if (privateMode) emptyList() else bookmarksForCurrentProfile(),
-            tabs = tabsForCurrentProfile()
+            tabs = tabsForCurrentProfile(),
+            downloads = downloadsForCurrentProfile()
         )
 
     fun offlinePagesForCurrentProfile(): List<MilaOfflinePage> {
@@ -2091,9 +2092,7 @@ class BrowserController(
                     updateTab(tabId) {
                         it.copy(
                             url = liveUrl,
-                            title = liveTitle,
-                            canGoBack = liveView.canGoBack(),
-                            canGoForward = liveView.canGoForward()
+                            title = liveTitle
                         )
                     }
                 }
@@ -2916,19 +2915,20 @@ class BrowserController(
     fun clearWebViewResourceCache() {
         if (webViewCacheClearInProgress || activity.isFinishing || activity.isDestroyed) return
         webViewCacheClearInProgress = true
-        toastText = "Clearing shared WebView cache…"
+        toastText = if (privateMode) "Clearing Private session cache…" else "Clearing temporary cache…"
         Handler(Looper.getMainLooper()).post {
             var temporaryView: WebView? = null
             try {
-                // clearCache is application-wide; one live renderer is sufficient.
+                // In Private Mode this process owns only the Private session, so
+                // clearCache clears Private cache and never touches profiles.
                 val view = webViews[activeTabId]
                     ?: webViews.values.firstOrNull()
                     ?: WebView(activity).also { temporaryView = it }
                 view.clearCache(true)
                 performImportantHapticFeedback()
-                toastText = "WebView HTTP cache cleared for all profiles"
+                toastText = if (privateMode) "Private session cache cleared" else "Temporary cache cleared"
             } catch (_: Throwable) {
-                toastText = "WebView HTTP cache could not be cleared"
+                toastText = if (privateMode) "Private session cache could not be cleared" else "Temporary cache could not be cleared"
             } finally {
                 runCatching { temporaryView?.destroy() }
                 webViewCacheClearInProgress = false
@@ -3220,6 +3220,10 @@ class BrowserController(
         }
         when (sheet) {
             MilaSheet.PAGE_CONTEXT_MENU -> dismissPageContextMenu()
+            MilaSheet.FIND_IN_PAGE -> {
+                clearFind()
+                sheet = MilaSheet.NONE
+            }
             MilaSheet.CLOSE_TAB -> {
                 cancelCloseTab()
                 sheet = MilaSheet.NONE
@@ -4229,10 +4233,9 @@ class BrowserController(
         view.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
             startDownload(tabId, url, userAgent, disposition, mimeType)
         })
-        view.setFindListener { activeOrdinal, numberOfMatches, done ->
+        view.setFindListener { activeOrdinal, numberOfMatches, _ ->
             findActiveMatchIndex = if (numberOfMatches > 0) activeOrdinal + 1 else 0
             findMatchCount = numberOfMatches
-            if (done && findText.isNotBlank()) toastText = "$numberOfMatches matches"
         }
         var lastLongPressX = 0f
         var lastLongPressY = 0f
@@ -4277,9 +4280,9 @@ class BrowserController(
                         (function(){
                           const e = document.elementFromPoint($cssX, $cssY);
                           const a = e && (e.closest ? e.closest('a[href]') : null);
-                          const img = e && (e.closest ? e.closest('img') : null);
-                          const video = (e && e.closest ? e.closest('video') : null) ||
-                            (e && e.querySelector ? e.querySelector('video') : null);
+                          const img = a ? null : (e && (e.closest ? e.closest('img') : null));
+                          const video = a ? null : ((e && e.closest ? e.closest('video') : null) ||
+                            (e && e.querySelector ? e.querySelector('video') : null));
                           const href = a && a.href && /^https?:/i.test(a.href) ? a.href : null;
                           return JSON.stringify({
                             link: href,
@@ -4402,8 +4405,8 @@ class BrowserController(
                 (function(){
                   const e = document.elementFromPoint($cssX, $cssY);
                   const a = e && (e.closest ? e.closest('a[href]') : null);
-                  const img = e && (e.closest ? e.closest('img') : null);
-                  const video = e && (e.closest ? e.closest('video') : null);
+                  const img = a ? null : (e && (e.closest ? e.closest('img') : null));
+                  const video = a ? null : (e && (e.closest ? e.closest('video') : null));
                   return JSON.stringify({
                     link: a ? a.href : (e && e.href ? e.href : null),
                     image: img ? (img.currentSrc || img.src) : null,
@@ -8030,12 +8033,18 @@ class BrowserController(
                 val openedRoleChooser = runCatching {
                     activity.startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
                 }.isSuccess
-                if (openedRoleChooser) return
+                if (openedRoleChooser) {
+                    toastText = "Choose Mila Browse as your default browser"
+                    return
+                }
             }
         }
         val openedSettings = runCatching {
             activity.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
         }.isSuccess
+        if (openedSettings) {
+            toastText = "Open Default apps > Browser app and choose Mila Browse"
+        }
         if (!openedSettings) {
             val openedAppDetails = runCatching {
                 activity.startActivity(

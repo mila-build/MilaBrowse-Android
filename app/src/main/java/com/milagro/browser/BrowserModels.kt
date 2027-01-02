@@ -953,6 +953,7 @@ internal fun localOmniboxSuggestions(
     history: List<MilaHistoryItem>,
     bookmarks: List<MilaBookmark>,
     tabs: List<BrowserTab>,
+    downloads: List<MilaDownload> = emptyList(),
     limit: Int = 5
 ): List<MilaOmniboxSuggestion> {
     val needle = query.trim().lowercase()
@@ -996,6 +997,9 @@ internal fun localOmniboxSuggestions(
     }
     history.take(500).forEachIndexed { index, item ->
         addCandidate(item.title, item.url, "History", 20, -index.toLong())
+    }
+    downloads.forEachIndexed { index, item ->
+        addCandidate(item.title.ifBlank { item.url }, item.url, "Download", 30, -index.toLong())
     }
     val seen = mutableSetOf<String>()
     return candidates.sortedWith(compareByDescending<Candidate> { it.score }.thenByDescending { it.recency })
