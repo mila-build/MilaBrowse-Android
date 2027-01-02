@@ -804,6 +804,7 @@ internal fun localOmniboxSuggestions(
     val needle = query.trim().lowercase()
     if (needle.length < 2 || limit <= 0) return emptyList()
     data class Candidate(val suggestion: MilaOmniboxSuggestion, val score: Int, val recency: Long)
+    val candidates = mutableListOf<Candidate>()
     fun addCandidate(
         title: String,
         url: String,
@@ -822,7 +823,7 @@ internal fun localOmniboxSuggestions(
             (if (displayTitle.startsWith(needle, true)) 120 else 0) +
             (if (host.startsWith(needle, true)) 80 else 0) +
             (if (cleanUrl.startsWith(needle, true)) 50 else 0)
-        add(Candidate(
+        candidates.add(Candidate(
             MilaOmniboxSuggestion(
                 title = displayTitle,
                 url = cleanUrl,
@@ -833,16 +834,14 @@ internal fun localOmniboxSuggestions(
             recency
         ))
     }
-    val candidates = buildList {
-        tabs.forEach { item ->
-            addCandidate(item.title, item.url, "Open tab", 60, Long.MAX_VALUE)
-        }
-        bookmarks.forEach { item ->
-            addCandidate(item.title, item.url, "Bookmark", 45, Long.MAX_VALUE)
-        }
-        history.take(500).forEachIndexed { index, item ->
-            addCandidate(item.title, item.url, "History", 20, -index.toLong())
-        }
+    tabs.forEach { item ->
+        addCandidate(item.title, item.url, "Open tab", 60, Long.MAX_VALUE)
+    }
+    bookmarks.forEach { item ->
+        addCandidate(item.title, item.url, "Bookmark", 45, Long.MAX_VALUE)
+    }
+    history.take(500).forEachIndexed { index, item ->
+        addCandidate(item.title, item.url, "History", 20, -index.toLong())
     }
     val seen = mutableSetOf<String>()
     return candidates.sortedWith(compareByDescending<Candidate> { it.score }.thenByDescending { it.recency })
