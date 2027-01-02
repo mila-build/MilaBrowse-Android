@@ -142,6 +142,10 @@ internal object DownloadExecutionCoordinator {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobId(profileId))
+            // A detached job notification survives cancellation. Remove it so a
+            // stopped queue cannot keep showing the old download progress.
+            context.getSystemService(NotificationManager::class.java)
+                ?.cancel(NOTIFICATION_ID_BASE + jobId(profileId))
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_JOB_PAUSED_PREFIX + profileId)
@@ -464,6 +468,10 @@ class ProfileDownloadUidtJobService : JobService() {
                     DownloadExecutionCoordinator.clearPausedTransfers(this, profileId)
                     runs.remove(params.jobId)
                     engines.remove(params.jobId)
+                    // The job ended while its notification was detached. Clear it
+                    // when no active or paused transfer remains.
+                    getSystemService(NotificationManager::class.java)
+                        ?.cancel(DownloadExecutionCoordinator.NOTIFICATION_ID_BASE + params.jobId)
                     jobFinished(params, false)
                 } else {
                     setNotification(

@@ -232,6 +232,7 @@ private const val MILA_PULL_REFRESH_PROBE_SCRIPT = """
   };
   window.addEventListener('touchstart', event => {
     contentConsumedThisGesture = !canChainToViewport(event);
+    reportBoundary(!contentConsumedThisGesture);
     settleBoundaryAfterDispatch(event);
   }, {capture: true, passive: true});
   // Chromium stops refresh for the entire gesture once the page consumes an
@@ -3115,15 +3116,12 @@ class BrowserController(
         if (view != null) runCatching { view.removeJavascriptInterface("MilaPullRefreshProbe") }
     }
 
-    /** Unified entry point for the toolbar button, menu, shortcut and pull gesture. */
+    /** Unified entry point for the toolbar button, menu and shortcut. */
     fun reload() {
         val tab = activeTab ?: return
-        if (tab.url == "about:blank" || tab.url.isBlank()) {
-            performPageRefresh(tab, fromPullGesture = false)
-            return
-        }
-        // The toolbar reload shares the pull-to-refresh morph indicator.
-        if (!pullToRefresh()) performPageRefresh(tab, fromPullGesture = false)
+        // Only a deliberate edge pull owns the pull-refresh morph. Ordinary
+        // toolbar reloads use the normal page loading indicator only.
+        performPageRefresh(tab, fromPullGesture = false)
     }
 
     /** Only a user-initiated edge pull owns the expressive refresh morph. */

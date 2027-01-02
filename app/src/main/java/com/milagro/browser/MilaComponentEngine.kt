@@ -306,6 +306,7 @@ internal fun MilaDialogSurface(
     contentColor: Color,
     content: @Composable () -> Unit
 ) {
+    val softUi = LocalMilaSoftUi.current
     Surface(
         modifier = modifier.widthIn(max = MilaTokens.Layout.Dialog.maxWidth),
         shape = shape,
@@ -313,7 +314,7 @@ internal fun MilaDialogSurface(
         contentColor = contentColor,
         border = BorderStroke(
             MilaTokens.Layout.Dialog.borderWidth,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softUi) 0.92f else 0.38f)
         ),
         shadowElevation = MilaTokens.Layout.Dialog.elevation,
         tonalElevation = MilaTokens.Space.dp0

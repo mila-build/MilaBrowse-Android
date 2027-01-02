@@ -386,45 +386,50 @@ internal object MilaThemeFactory {
     )
 
     /**
-     * Overlay palette for sheets, dialogs, menus and feedback. It keeps the
-     * current light/dark/AMOLED surface roles while carrying the active
-     * profile's accent through elevated surfaces and outlines.
+     * Overlay palette for sheets, dialogs, menus and feedback. Normal mode keeps
+     * the base surface roles unchanged. Soft UI mode adds a light accent tint
+     * while keeping surfaces and borders clearly separated in both themes.
      */
-    fun profileOverlay(scheme: ColorScheme, accent: Color): ColorScheme =
-        withAccent(scheme, accent).copy(
-            surface = milaBlendColor(scheme.surface, accent, 0.045f),
-            surfaceVariant = milaBlendColor(scheme.surfaceVariant, accent, 0.085f),
-            outlineVariant = milaBlendColor(scheme.outlineVariant, accent, 0.20f),
-            primaryContainer = milaBlendColor(scheme.primaryContainer, accent, 0.18f),
-            secondaryContainer = milaBlendColor(scheme.secondaryContainer, accent, 0.12f),
+    fun profileOverlay(scheme: ColorScheme, accent: Color, softUi: Boolean = false): ColorScheme {
+        val accented = withAccent(scheme, accent)
+        if (!softUi) return accented
+        return accented.copy(
+            surface = milaBlendColor(accented.surface, accent, 0.04f),
+            surfaceVariant = milaBlendColor(accented.surfaceVariant, accent, 0.06f),
+            outlineVariant = milaBlendColor(accented.outlineVariant, accent, 0.08f),
+            primaryContainer = milaBlendColor(accented.primaryContainer, accent, 0.16f),
+            secondaryContainer = milaBlendColor(accented.secondaryContainer, accent, 0.10f),
             surfaceTint = accent
         )
+    }
 
-    /** Softer low-contrast surfaces, lighter borders and gentle background separation. */
+    /**
+     * Soft UI uses gentle surface separation and clearer borders. Each role stays
+     * distinct in light, dark and AMOLED themes so cards, menus and buttons remain
+     * visible. Normal mode never calls this function.
+     */
     fun softUi(scheme: ColorScheme, dark: Boolean, amoled: Boolean): ColorScheme {
-        val softTarget = if (dark) MilaTokens.Colors.lightSurface else MilaTokens.Colors.lightSurface
         val background = if (amoled) scheme.background else milaBlendColor(
-            scheme.background, softTarget, if (dark) 0.10f else 0.30f
+            scheme.background, scheme.surfaceVariant, if (dark) 0.35f else 0.45f
         )
         val surface = if (amoled) scheme.surface else milaBlendColor(
-            scheme.surface, softTarget, if (dark) 0.16f else 0.46f
+            scheme.surface, scheme.surfaceVariant, if (dark) 0.10f else 0.06f
         )
         val variant = milaBlendColor(
-            scheme.surfaceVariant, softTarget, if (dark) 0.18f else 0.38f
+            scheme.surfaceVariant, scheme.surface, if (dark) 0.18f else 0.26f
         )
-        val outline = milaBlendColor(scheme.outline, surface, 0.34f)
-        val outlineVariant = milaBlendColor(scheme.outlineVariant, surface, 0.42f)
+        val outline = milaBlendColor(
+            scheme.outline, scheme.onSurfaceVariant, if (dark) 0.22f else 0.26f
+        )
+        val outlineVariant = milaBlendColor(
+            scheme.outlineVariant, scheme.outline, if (dark) 0.55f else 0.60f
+        )
         return scheme.copy(
             background = background,
             surface = surface,
             surfaceVariant = variant,
             outline = outline,
-            outlineVariant = outlineVariant,
-            surfaceContainerLowest = milaBlendColor(scheme.surfaceContainerLowest, surface, 0.40f),
-            surfaceContainerLow = milaBlendColor(scheme.surfaceContainerLow, surface, 0.42f),
-            surfaceContainer = milaBlendColor(scheme.surfaceContainer, surface, 0.44f),
-            surfaceContainerHigh = milaBlendColor(scheme.surfaceContainerHigh, surface, 0.46f),
-            surfaceContainerHighest = milaBlendColor(scheme.surfaceContainerHighest, surface, 0.48f)
+            outlineVariant = outlineVariant
         )
     }
 
@@ -462,6 +467,15 @@ internal object MilaThemeFactory {
         val onAccent = contentOn(accent)
         val inverseSurface = if (dark) MilaTokens.Colors.lightSurface else MilaTokens.Colors.darkSurface
         val error = if (dark) MilaTokens.Colors.errorDark else MilaTokens.Colors.errorLight
+        val containerLowest = when {
+            !dark -> MilaTokens.Colors.lightSurface
+            amoled -> MilaTokens.Colors.amoledBackground
+            else -> background
+        }
+        val containerLow = milaBlendColor(background, surface, 0.5f)
+        val container = surface
+        val containerHigh = milaBlendColor(surface, variant, 0.55f)
+        val containerHighest = variant
         return if (dark) darkColorScheme(
             primary = accent, onPrimary = onAccent,
             secondary = accent, onSecondary = onAccent,
@@ -469,6 +483,11 @@ internal object MilaThemeFactory {
             background = background, onBackground = onSurface,
             surface = surface, onSurface = onSurface,
             surfaceVariant = variant, onSurfaceVariant = onVariant,
+            surfaceContainerLowest = containerLowest,
+            surfaceContainerLow = containerLow,
+            surfaceContainer = container,
+            surfaceContainerHigh = containerHigh,
+            surfaceContainerHighest = containerHighest,
             outline = outline, outlineVariant = outlineVariant,
             error = error, onError = MilaTokens.Colors.onErrorDark,
             inverseSurface = inverseSurface, inverseOnSurface = MilaTokens.Colors.lightOnSurface,
@@ -480,6 +499,11 @@ internal object MilaThemeFactory {
             background = background, onBackground = onSurface,
             surface = surface, onSurface = onSurface,
             surfaceVariant = variant, onSurfaceVariant = onVariant,
+            surfaceContainerLowest = containerLowest,
+            surfaceContainerLow = containerLow,
+            surfaceContainer = container,
+            surfaceContainerHigh = containerHigh,
+            surfaceContainerHighest = containerHighest,
             outline = outline, outlineVariant = outlineVariant,
             error = error, onError = MilaTokens.Colors.lightSurface,
             inverseSurface = inverseSurface, inverseOnSurface = MilaTokens.Colors.lightOnSurface,
@@ -528,6 +552,7 @@ internal val LocalMilaCornerScale = compositionLocalOf { 1f }
 internal val LocalMilaProfileAccent = compositionLocalOf { MilaTokens.Colors.defaultAccent }
 internal val LocalMilaUiDensity = compositionLocalOf { "Comfortable" }
 internal val LocalMilaAnimationsEnabled = compositionLocalOf { false }
+internal val LocalMilaSoftUi = compositionLocalOf { false }
 /** One token for every orb-rendered icon: the active profile's "Orbs" preference. */
 internal val LocalMilaIconOrbEnabled = compositionLocalOf { true }
 

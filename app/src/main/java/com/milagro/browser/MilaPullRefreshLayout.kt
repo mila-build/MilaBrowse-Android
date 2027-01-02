@@ -177,7 +177,7 @@ internal class MilaPullRefreshLayout(
      * dominance on every MOVE; WebView keeps every gesture we do not accept.
      */
     override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
-        if (shouldIgnoreMilaPullRefreshDisallowIntercept(
+        if (gesture.canPull && shouldIgnoreMilaPullRefreshDisallowIntercept(
                 disallowIntercept = disallowIntercept,
                 enabled = isEnabled,
                 refreshing = refreshing
