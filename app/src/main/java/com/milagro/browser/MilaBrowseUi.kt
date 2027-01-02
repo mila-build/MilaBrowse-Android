@@ -290,6 +290,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import java.util.Locale
 import java.time.Instant
 import java.time.LocalDate
@@ -2108,15 +2109,18 @@ private fun AddressToolbar(
                 layoutDirection: LayoutDirection,
                 popupContentSize: IntSize
             ): IntOffset {
-                val bounds = toolbarBoundsInWindow ?: anchorBounds
+                val bounds = toolbarBoundsInWindow
+                val left = bounds?.left?.roundToInt() ?: anchorBounds.left
+                val top = bounds?.top?.roundToInt() ?: anchorBounds.top
+                val bottom = bounds?.bottom?.roundToInt() ?: anchorBounds.bottom
                 val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
                 val maxY = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
                 val y = if (suggestionsOpenBelow) {
-                    bounds.bottom - suggestionsOverlapPx
+                    bottom - suggestionsOverlapPx
                 } else {
-                    bounds.top + suggestionsOverlapPx - popupContentSize.height
+                    top + suggestionsOverlapPx - popupContentSize.height
                 }
-                return IntOffset(bounds.left.coerceIn(0, maxX), y.coerceIn(0, maxY))
+                return IntOffset(left.coerceIn(0, maxX), y.coerceIn(0, maxY))
             }
         }
     }
