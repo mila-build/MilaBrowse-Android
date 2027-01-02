@@ -297,6 +297,7 @@ class BrowserController(
     private val pendingWebViewLoads = mutableMapOf<String, Pair<WebView, String>>()
     // Prevent a newly materialized WebView from replaying an initial URL after Stop Loading.
     private val stoppedPendingNavigationTabIds = mutableSetOf<String>()
+    private val failedMainFrameLoads = mutableMapOf<String, Boolean>()
     private val tabCreationGate = TabCreationGate()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val webViewUpdateHandler = Handler(Looper.getMainLooper())
@@ -420,6 +421,7 @@ class BrowserController(
     var toolbarShowBack by mutableStateOf(false)
     var toolbarShowPageIcon by mutableStateOf(false)
     var toolbarShowReload by mutableStateOf(false)
+    var showStopLoadingButton by mutableStateOf(true)
     var toolbarShowHome by mutableStateOf(true)
     var toolbarShowTabs by mutableStateOf(true)
     var websiteJavaScriptEnabled by mutableStateOf(true)
@@ -1741,15 +1743,20 @@ class BrowserController(
                 const text = stripNoise(candidate.cloneNode(true));
                 if (text.length > bestText.length) bestText = text;
               }
-              if (bestText.length < 350) {
-                if (document.forms.length > 0 || document.querySelector('input,select,textarea')) {
-                  return JSON.stringify({ ok: false, title: document.title || '', text: '' });
-                }
+              if (bestText.length < 300) {
+                const paragraphs = Array.from(document.querySelectorAll('p, li'))
+                  .map(block => clean(block))
+                  .filter(text => text.length >= 40)
+                  .join('\n\n');
+                if (paragraphs.length > bestText.length) bestText = paragraphs;
+              }
+              if (bestText.length < 220) {
                 const body = document.body || document.documentElement;
-                bestText = body ? stripNoise(body.cloneNode(true)) : '';
+                const bodyText = body ? stripNoise(body.cloneNode(true)) : '';
+                if (bodyText.length > bestText.length) bestText = bodyText;
               }
               return JSON.stringify({
-                ok: bestText.length >= 250,
+                ok: bestText.length >= 180,
                 title: document.title || '',
                 text: bestText.slice(0, 200000)
               });
@@ -1763,8 +1770,8 @@ class BrowserController(
                         ?: throw IllegalStateException("No reader text returned")
                     val json = JSONObject(jsonText)
                     val text = json.optString("text").trim()
-                    if (!json.optBoolean("ok", text.length >= 250) || text.isBlank()) {
-                        throw IllegalStateException("This page is interactive or has no substantial article text")
+                    if (!json.optBoolean("ok", text.length >= 180) || text.isBlank()) {
+                        throw IllegalStateException("This page has no readable article text")
                     }
                     MilaReaderDocument(
                         title = json.optString("title").takeIf { it.isNotBlank() } ?: fallbackTitle,
@@ -1781,7 +1788,7 @@ class BrowserController(
                         sheet = MilaSheet.NONE
                         screen = MilaScreen.READER
                     }.onFailure {
-                        toastText = "Reader Mode isn't available for login, form or short-content pages"
+                        toastText = "Reader Mode isn't available for this page"
                     }
                 }
             }
@@ -2019,7 +2026,7 @@ class BrowserController(
         activeTabIdsByProfile[profileId] = tab.id
     }
 
-    fun selectTab(tabId: String, recordBackHistory: Boolean = true) {
+    fun selectTab(tabId: String, recordBackHistory: Boolean = true, preserveSheet: Boolean = false) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
         if (recordBackHistory && tabId != activeTabId) {
             val updatedHistory = updateTabVisitHistoryForSelection(
@@ -2061,7 +2068,9 @@ class BrowserController(
         syncPageRefreshActive()
         activeTabIdsByProfile[tab.profileId] = tab.id
         screen = MilaScreen.BROWSER
-        if (sheet != MilaSheet.PAGE_CONTEXT_MENU) sheet = MilaSheet.NONE
+        if (!preserveSheet && sheet != MilaSheet.PAGE_CONTEXT_MENU) {
+            sheet = MilaSheet.NONE
+        }
         if (!privateMode) persistActiveTabSelection()
     }
 
@@ -2094,6 +2103,7 @@ class BrowserController(
 
     fun closeTab(tabId: String, provideFeedback: Boolean = true) {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        failedMainFrameLoads.remove(tabId)
         if (pullRefreshTabId == tabId) pullRefreshTabId = null
         if (provideFeedback) performImportantHapticFeedback()
         if (pageContextMenu?.tabId == tabId) {
@@ -2168,7 +2178,7 @@ class BrowserController(
                 ?: tabs.firstOrNull { it.profileId == tab.profileId && !it.isPrivate }?.id
             if (nextId != null) {
                 removeTabFromVisitHistory(nextId)
-                selectTab(nextId, recordBackHistory = false)
+                selectTab(nextId, recordBackHistory = false, preserveSheet = true)
             } else {
                 createTabInternal(tab.profileId, "about:blank", false, webNameFor(tab.profileId))
             }
@@ -2288,6 +2298,7 @@ class BrowserController(
             activity.startActivity(
                 Intent(activity, PrivateBrowserActivity::class.java)
                     .putExtra("start_url", target.second)
+                    .putExtra("private_scripts", privateScriptsPayload())
             )
         } catch (_: Throwable) {
             toastText = "Private tab couldn't be opened"
@@ -2938,7 +2949,12 @@ class BrowserController(
                 syncPageRefreshActive()
                 setTabPageProgress(tab.id, 0)
                 updateTab(tab.id) {
-                    it.copy(loading = true, progress = 0, errorMessage = null)
+                    it.copy(
+                        loading = true,
+                        progress = 0,
+                        errorMessage = it.errorMessage
+                            ?.takeIf { message -> message.startsWith("net::") }
+                    )
                 }
                 loadUrlWhenAttached(tab.id, view, tab.url)
             } else {
@@ -2946,7 +2962,10 @@ class BrowserController(
                 syncPageRefreshActive()
                 schedulePageRefreshStuckGuard(tab.id)
                 updateTab(tab.id) {
-                    it.copy(errorMessage = null)
+                    it.copy(
+                        errorMessage = it.errorMessage
+                            ?.takeIf { message -> message.startsWith("net::") }
+                    )
                 }
                 view.reload()
             }
@@ -2960,7 +2979,8 @@ class BrowserController(
                 it.copy(
                     loading = true,
                     progress = 0,
-                    errorMessage = null,
+                    errorMessage = it.errorMessage
+                        ?.takeIf { message -> message.startsWith("net::") },
                     webViewGeneration = it.webViewGeneration + 1
                 )
             }
@@ -3781,6 +3801,7 @@ class BrowserController(
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 val current = url ?: return
                 stoppedPendingNavigationTabIds.remove(tabId)
+                failedMainFrameLoads[tabId] = false
                 // Some WebView providers do not report app-initiated loadUrl() back
                 // through shouldOverrideUrlLoading. Clear the one-shot marker when
                 // that navigation actually starts, preventing a later same-URL click
@@ -3812,7 +3833,10 @@ class BrowserController(
                         title = fallbackPageTitle(current),
                         loading = true,
                         progress = 5,
-                        errorMessage = null
+                        // Keep Mila's error page over WebView's own error document
+                        // while a retry is still loading. A successful load clears it.
+                        errorMessage = it.errorMessage
+                            ?.takeIf { message -> message.startsWith("net::") }
                     )
                 }
             }
@@ -3852,7 +3876,17 @@ class BrowserController(
                     ?: fallbackPageTitle(current)
                 setTabPageProgress(tabId, 100)
                 updateTab(tabId) {
-                    it.copy(url = current, title = title, loading = false, progress = 100, canGoBack = view.canGoBack(), canGoForward = view.canGoForward())
+                    it.copy(
+                        url = current,
+                        title = title,
+                        loading = false,
+                        progress = 100,
+                        canGoBack = view.canGoBack(),
+                        canGoForward = view.canGoForward(),
+                        errorMessage = if (failedMainFrameLoads[tabId] == true) {
+                            it.errorMessage
+                        } else null
+                    )
                 }
                 if (!privateMode) recordHistory(current, title, tab.profileId)
                 applyScripts(view, current, tab.profileId)
@@ -3886,6 +3920,7 @@ class BrowserController(
                         refreshingPageTabIds.remove(tabId)
                         syncPageRefreshActive()
                     }
+                    failedMainFrameLoads[tabId] = true
                     setTabPageProgress(tabId, 0)
                     updateTab(tabId) {
                         it.copy(
@@ -7088,6 +7123,7 @@ class BrowserController(
         toolbarShowHome = prefs.getBoolean("toolbarShowHome", true)
         toolbarShowTabs = prefs.getBoolean("toolbarShowTabs", true)
         toolbarShowReload = prefs.getBoolean("toolbarShowReload", false)
+        showStopLoadingButton = prefs.getBoolean("showStopLoadingButton", true)
         websiteJavaScriptEnabled = prefs.getBoolean("websiteJavaScriptEnabled", true)
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
         thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
@@ -7490,7 +7526,9 @@ class BrowserController(
         toastText = "${milaPalettes[paletteIndex].name} Mila colors applied"
     }
     fun updateSearchEngine(value: String) {
-        val normalized = value.takeIf { it in setOf("Google", "Bing", "DuckDuckGo", "Brave") } ?: "Google"
+        val normalized = value.takeIf {
+            it in setOf("Google", "Bing", "DuckDuckGo", "Brave", "Yahoo", "Yandex", "Startpage")
+        } ?: "Google"
         searchEngine = normalized
         persistSetting("searchEngine", normalized)
     }
@@ -7520,6 +7558,10 @@ class BrowserController(
     fun updateSwipeToRefreshEnabled(value: Boolean) {
         swipeToRefreshEnabled = value
         persistSetting("swipeToRefreshEnabled", value)
+    }
+    fun updateShowStopLoadingButton(value: Boolean) {
+        showStopLoadingButton = value
+        persistSetting("showStopLoadingButton", value)
     }
     fun updateShowTabGroupInOmnibox(value: Boolean) {
         showTabGroupInOmnibox = value
@@ -7625,6 +7667,7 @@ class BrowserController(
 
         updatePageCacheEnabled(true)
         updateSwipeToRefreshEnabled(true)
+        updateShowStopLoadingButton(true)
         updateShowTabGroupInOmnibox(DEFAULT_TAB_GROUP_OMNIBOX_ENABLED)
         updatePageLoadingStyle(DEFAULT_PAGE_LOADING_STYLE)
     }

@@ -17,7 +17,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.milagro.browser.BrowserController
+import com.milagro.browser.DownloadExecutionCoordinator
 import com.milagro.browser.MilaBrowseApp
+import com.milagro.browser.MilaScreen
 import com.milagro.browser.initialMilaThemeMode
 import com.milagro.browser.resolveMilaDarkMode
 import com.milagro.browser.resolveMilaSurfaceColor
@@ -116,6 +118,10 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun applyIncomingIntent(intent: Intent, browser: BrowserController) {
+        if (intent.getBooleanExtra(DownloadExecutionCoordinator.EXTRA_OPEN_DOWNLOADS, false)) {
+            browser.navigateToScreen(MilaScreen.DOWNLOADS)
+            return
+        }
         val sharedText = if (intent.action == Intent.ACTION_SEND) {
             intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         } else null
@@ -183,7 +189,6 @@ class PrivateBrowserActivity : ComponentActivity() {
             return
         }
 
-        showPrivateSessionStartup()
         val timeout = Runnable {
             if (generation == privateStartupGeneration) {
                 failPrivateStartup(
@@ -279,42 +284,6 @@ class PrivateBrowserActivity : ComponentActivity() {
         val startUrl = intent?.getStringExtra("start_url") ?: intent?.dataString
         if (!startUrl.isNullOrBlank() && startUrl != "about:blank") browser.navigate(startUrl)
         setContent { MilaBrowseApp(controller = browser, activity = this) }
-    }
-
-    @android.annotation.SuppressLint("SetTextI18n")
-    private fun showPrivateSessionStartup() {
-        val (darkMode, surfaceColor) = resolvedMilaWindowAppearance(this)
-        val textColor = if (darkMode) AndroidColor.rgb(234, 240, 236) else AndroidColor.rgb(35, 37, 43)
-        val message = TextView(this).apply {
-            text = "Starting a clean private session…"
-            textSize = 17f
-            gravity = android.view.Gravity.CENTER
-            setTextColor(textColor)
-            setPadding(32, 32, 32, 32)
-        }
-        val close = Button(this).apply {
-            text = "Close private mode"
-            setOnClickListener {
-                ++privateStartupGeneration
-                privateStartupTimeout?.let(privateStartupHandler::removeCallbacks)
-                privateStartupTimeout = null
-                finish()
-            }
-        }
-        setContentView(
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = android.view.Gravity.CENTER
-                setBackgroundColor(surfaceColor)
-                setPadding(24, 24, 24, 24)
-                addView(message, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-                ))
-                addView(close, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL })
-            }
-        )
     }
 
     @android.annotation.SuppressLint("SetTextI18n")

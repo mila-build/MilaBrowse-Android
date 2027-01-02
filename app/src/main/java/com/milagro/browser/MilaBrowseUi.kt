@@ -2090,7 +2090,9 @@ private fun AddressToolbar(
             )
         )
     }
-    val engineOptions = remember { listOf("Google", "Bing", "DuckDuckGo", "Brave") }
+    val engineOptions = remember {
+        listOf("Google", "Bing", "DuckDuckGo", "Brave", "Yahoo", "Yandex", "Startpage")
+    }
     val toolbarNavigationActionsVisible = shouldShowAddressToolbarNavigationActions(showNavigationActions, editingAddress)
     var toolbarWidthPx by remember { mutableIntStateOf(0) }
     var toolbarBoundsInWindow by remember { mutableStateOf<Rect?>(null) }
@@ -2312,26 +2314,44 @@ private fun AddressToolbar(
                     }
 
                     if (toolbarNavigationActionsVisible &&
-                        (controller.activeToolbarShowReload || tab.loading) &&
                         tab.url != "about:blank" && !editingAddress
                     ) {
-                        IconButton(
-                            onClick = {
-                                exitAddressEditing()
-                                if (tab.loading) controller.stopCurrentPageLoading()
-                                else controller.reload()
-                            },
-                            modifier = Modifier.size(MilaTokens.Space.dp34)
-                                .semantics {
-                                    contentDescription = if (tab.loading) "Stop loading" else "Reload"
-                                }
-                        ) {
-                            Icon(
-                                if (tab.loading) Icons.Default.Close else Icons.Default.Refresh,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
-                            )
+                        if (tab.loading && controller.showStopLoadingButton) {
+                            IconButton(
+                                onClick = {
+                                    exitAddressEditing()
+                                    controller.stopCurrentPageLoading()
+                                },
+                                modifier = Modifier.size(MilaTokens.Space.dp34)
+                                    .semantics {
+                                        contentDescription = if (tab.loading) "Stop loading" else "Reload"
+                                    }
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
+                                )
+                            }
+                        } else if (controller.activeToolbarShowReload) {
+                            IconButton(
+                                onClick = {
+                                    exitAddressEditing()
+                                    controller.reload()
+                                },
+                                modifier = Modifier.size(MilaTokens.Space.dp34)
+                                    .semantics {
+                                        contentDescription = "Reload"
+                                    }
+                            ) {
+                                Icon(
+                                    Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
+                                )
+                            }
                         }
                     }
 
@@ -2487,21 +2507,22 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
                         modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp19)))
                 }
             }
-            if ((controller.activeToolbarShowReload || tab?.loading == true) &&
+            val showStopLoading = tab?.loading == true && controller.showStopLoadingButton
+            if ((controller.activeToolbarShowReload || showStopLoading) &&
                 tab?.url != "about:blank"
             ) {
                 IconButton(
                     onClick = {
                         onLeaveAddressEdit()
-                        if (tab?.loading == true) controller.stopCurrentPageLoading()
+                        if (showStopLoading) controller.stopCurrentPageLoading()
                         else controller.reload()
                     },
                     modifier = Modifier.size(MilaTokens.Space.dp36).semantics {
-                        contentDescription = if (tab?.loading == true) "Stop loading" else "Reload"
+                        contentDescription = if (showStopLoading) "Stop loading" else "Reload"
                     }
                 ) {
                     Icon(
-                        if (tab?.loading == true) Icons.Default.Close else Icons.Default.Refresh,
+                        if (showStopLoading) Icons.Default.Close else Icons.Default.Refresh,
                         contentDescription = null,
                         modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
                     )
@@ -2532,6 +2553,9 @@ private fun SearchEngineMark(
         "bing" -> R.drawable.mila_search_provider_bing
         "duckduckgo" -> R.drawable.mila_search_provider_duckduckgo
         "brave" -> R.drawable.mila_search_provider_brave
+        "yahoo" -> R.drawable.mila_search_provider_yahoo
+        "yandex" -> R.drawable.mila_search_provider_yandex
+        "startpage" -> R.drawable.mila_search_provider_startpage
         else -> R.drawable.mila_search_provider_google
     }
     Image(
@@ -2705,6 +2729,19 @@ private object MilaTabPreviewBitmapCache {
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
     }
+    private val latestByTab = LinkedHashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
+    @Synchronized
+    internal fun getForTab(tabId: String): androidx.compose.ui.graphics.ImageBitmap? = latestByTab[tabId]
+    @Synchronized
+    internal fun putForTab(tabId: String, path: String, bitmap: androidx.compose.ui.graphics.ImageBitmap) {
+        cache.put(path, bitmap)
+        latestByTab.remove(tabId)
+        latestByTab[tabId] = bitmap
+        while (latestByTab.size > 24) {
+            val oldestKey = latestByTab.keys.firstOrNull() ?: break
+            latestByTab.remove(oldestKey)
+        }
+    }
 
     fun get(path: String): androidx.compose.ui.graphics.ImageBitmap? = cache.get(path)
 
@@ -2738,40 +2775,55 @@ private fun TabPreviewCard(
     val sharedMotionDuration = if (LocalMilaAnimationsEnabled.current) MilaTokens.Motion.transition else MilaTokens.Motion.none
     val pageProgress = controller.tabPageProgress(tab.id)
     val previewPath = tab.thumbnailPath
-    val cachedPreview = remember(previewPath, blankTab, showPreview) {
-        if (showPreview && !blankTab && !previewPath.isNullOrBlank()) {
-            MilaTabPreviewBitmapCache.get(previewPath)
+    val cachedPreview = remember(tab.id, previewPath, blankTab, showPreview) {
+        if (showPreview && !blankTab) {
+            previewPath?.takeIf { it.isNotBlank() }
+                ?.let { path -> MilaTabPreviewBitmapCache.get(path) }
+                ?: MilaTabPreviewBitmapCache.getForTab(tab.id)
         } else null
     }
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = cachedPreview,
         cachedPreview, previewPath, tab.url, showPreview
     ) {
-        value = if (showPreview && !blankTab && !previewPath.isNullOrBlank()) {
-            cachedPreview ?: withContext(Dispatchers.IO) {
-                runCatching {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(previewPath, bounds)
-                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                        return@runCatching null
+        if (!showPreview || blankTab) {
+            value = null
+            return@produceState
+        }
+        if (cachedPreview != null) {
+            value = cachedPreview
+            return@produceState
+        }
+        if (previewPath.isNullOrBlank()) return@produceState
+        val decoded = withContext(Dispatchers.IO) {
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(previewPath, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    return@runCatching null
+                }
+                // Decode close to display size for a sharp card and keep
+                // RGB_565 so each preview uses half the bitmap memory.
+                var sampleSize = 1
+                while (bounds.outWidth / sampleSize > 640 || bounds.outHeight / sampleSize > 960) {
+                    sampleSize *= 2
+                }
+                val decodedBitmap = BitmapFactory.decodeFile(
+                    previewPath,
+                    BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                        inDither = true
                     }
-                    // Decode close to display size for a sharp card and keep
-                    // RGB_565 so each preview uses half the bitmap memory.
-                    var sampleSize = 1
-                    while (bounds.outWidth / sampleSize > 640 || bounds.outHeight / sampleSize > 960) {
-                        sampleSize *= 2
-                    }
-                    val decoded = BitmapFactory.decodeFile(
-                        previewPath,
-                        BitmapFactory.Options().apply {
-                            inSampleSize = sampleSize
-                            inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
-                            inDither = true
-                        }
-                    ) ?: return@runCatching null
-                    decoded.asImageBitmap().also { MilaTabPreviewBitmapCache.put(previewPath, it) }
-                }.getOrNull()
-            }
-        } else null
+                ) ?: return@runCatching null
+                decodedBitmap.asImageBitmap().also {
+                    MilaTabPreviewBitmapCache.putForTab(tab.id, previewPath, it)
+                }
+            }.getOrNull()
+        }
+        // Keep the previous preview while a fresh capture decodes, so cards
+        // never flash to the placeholder during tab or profile switches.
+        if (decoded != null) value = decoded
     }
     val cardHeight = tabGridCardHeightDp(previewSize).dp
     val compactCardHeight = tabGridCompactCardHeightDp(previewSize).dp
@@ -3743,12 +3795,12 @@ private fun SettingsScreen(controller: BrowserController) {
                 "app animations reduce page blur restore appearance browser layout defaults"
             ),
             "Search & home" to listOf(
-                "search engine google bing duckduckgo brave provider",
+                "search engine google bing duckduckgo brave yahoo yandex startpage provider",
                 "address suggestions"
             ),
             "Browsing & websites" to listOf(
                 "website behavior javascript pop up windows load images",
-                "tabs tab card size tab previews confirm closing tabs swipe to refresh",
+                "tabs tab card size tab previews confirm closing tabs swipe to refresh stop loading button cancel loading x button",
                 "interaction feedback haptic vibration vibrate sound profile switch touch feedback",
                 "open links in apps external apps app links intent tel mailto stay in mila block apps ask before opening",
                 "default browser make mila browse browser app open link handler",
@@ -3895,7 +3947,7 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingChoice(
                         "Search engine",
                         controller.searchEngine,
-                        listOf("Google", "Bing", "DuckDuckGo", "Brave"),
+                        listOf("Google", "Bing", "DuckDuckGo", "Brave", "Yahoo", "Yandex", "Startpage"),
                         helpText = "Choose which search provider receives searches entered without a web address."
                     ) { controller.updateSearchEngine(it) }
                     SettingSwitch(
@@ -3955,6 +4007,12 @@ private fun SettingsScreen(controller: BrowserController) {
                     SettingSwitch("Tab previews", null, controller.showTabPreviews, onChange = controller::setPreviews)
                     SettingSwitch("Confirm closing tabs", null, controller.confirmCloseTabs, onChange = controller::setConfirmClose)
                     SettingSwitch("Swipe to refresh", null, controller.swipeToRefreshEnabled, onChange = controller::updateSwipeToRefreshEnabled)
+                    SettingSwitch(
+                        "Stop loading button",
+                        "Show an X in the toolbar to cancel page loading. Turn it off to hide the X.",
+                        controller.showStopLoadingButton,
+                        onChange = controller::updateShowStopLoadingButton
+                    )
                     SectionTitle("Interaction feedback")
                     SettingSwitch(
                         "Haptic feedback",
@@ -8038,33 +8096,26 @@ private fun SharedSheetContent(
 private fun PageContextMenuSheet(controller: BrowserController) {
     val context = controller.pageContextMenu
     val profileAccent = LocalMilaProfileAccent.current
-    var expandedGroup by rememberSaveable(context?.contextId) {
-        mutableStateOf(
-            when {
-                context?.hasLink == true -> "Link"
-                context?.hasVideo == true -> "Video"
-                context?.hasImage == true -> "Image"
-                else -> ""
-            }
-        )
-    }
     if (context == null) {
         LaunchedEffect(Unit) { controller.dismissPageContextMenu() }
         return
     }
-    var showMoreActions by rememberSaveable(context.contextId, expandedGroup) {
+    // One long-pressed object gets one menu. An image inside a link is an image;
+    // it does not merge link and image actions into a confusing switcher.
+    val targetKind = when {
+        context.hasVideo -> "Video"
+        context.hasImage -> "Image"
+        context.hasLink -> "Link"
+        else -> ""
+    }
+    var showMoreActions by rememberSaveable(context.contextId, targetKind) {
         mutableStateOf(false)
     }
-    val groups = buildList {
-        if (context.hasLink) add("Link")
-        if (context.hasVideo) add("Video")
-        if (context.hasImage) add("Image")
-    }
-    val previewTarget = when (expandedGroup) {
-        "Link" -> context.linkUrl ?: context.imageUrl
+    val previewTarget = when (targetKind) {
         "Video" -> context.videoUrl
         "Image" -> context.imageUrl
-        else -> context.linkUrl ?: context.videoUrl ?: context.imageUrl
+        "Link" -> context.linkUrl
+        else -> null
     }
     val previewHost = previewTarget?.let { runCatching { it.toUri().host }.getOrNull() }
         ?.takeIf { it.isNotBlank() }
@@ -8076,27 +8127,36 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         }
         ?: previewHost
 
-    val linkTarget = context.linkUrl ?: context.imageUrl ?: context.videoUrl
-    val (primaryActions, additionalActions) = when (expandedGroup) {
+    val (primaryActions, additionalActions) = when (targetKind) {
         "Link" -> listOf(
-            ContextMenuAction("Open", Icons.Default.OpenInBrowser) { controller.openContextInCurrentTab() },
-            ContextMenuAction("New tab", Icons.Default.Tab) { controller.openContextInNewTab() },
+            ContextMenuAction("Open", Icons.Default.OpenInBrowser) {
+                controller.openContextInCurrentTab("Link")
+            },
+            ContextMenuAction("New tab", Icons.Default.Tab) {
+                controller.openContextInNewTab(kind = "Link")
+            },
             ContextMenuAction("Background", Icons.Default.OpenInBrowser) {
-                controller.openContextInNewTab(background = true)
+                controller.openContextInNewTab(background = true, kind = "Link")
             },
-            ContextMenuAction("Private", Icons.Default.VisibilityOff) { controller.openContextInPrivate() },
-            ContextMenuAction("Copy link", Icons.Default.ContentCopy) { controller.copyContextTextOrLink() }
-        ) to listOfNotNull(
-            context.linkLabel?.takeIf { it.isNotBlank() }?.let {
-                ContextMenuAction("Copy text", Icons.Default.ContentCopy) {
-                    controller.copyContextTextOrLink(copyText = true)
-                }
+            ContextMenuAction("Private", Icons.Default.VisibilityOff) {
+                controller.openContextInPrivate("Link")
             },
-            ContextMenuAction("Share", Icons.Default.Share) { controller.shareContextLink() },
-            ContextMenuAction("Download", Icons.Default.Download) {
-                controller.downloadContextResource("Link")
+            ContextMenuAction("Copy link", Icons.Default.ContentCopy) {
+                controller.copyContextTextOrLink(kind = "Link")
             }
-        )
+        ) to buildList {
+            if (!context.linkLabel.isNullOrBlank()) {
+                add(ContextMenuAction("Copy text", Icons.Default.ContentCopy) {
+                    controller.copyContextTextOrLink(copyText = true, kind = "Link")
+                })
+            }
+            add(ContextMenuAction("Share", Icons.Default.Share) {
+                controller.shareContextLink("Link")
+            })
+            add(ContextMenuAction("Download", Icons.Default.Download) {
+                controller.downloadContextResource("Link")
+            })
+        }
         "Video" -> listOf(
             ContextMenuAction("Play", Icons.Default.PlayArrow) { controller.playContextVideo() },
             ContextMenuAction("Open", Icons.Default.OpenInBrowser) {
@@ -8149,13 +8209,8 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         else -> emptyList<ContextMenuAction>() to emptyList()
     }
     val visibleActions = if (showMoreActions) primaryActions + additionalActions else primaryActions
-    val moreLabel = if (showMoreActions) "Less" else "More"
-    val moreIcon = if (showMoreActions) Icons.Default.ExpandLess else Icons.Default.MoreVert
-    val menuActions = visibleActions + ContextMenuAction(moreLabel, moreIcon) {
-        showMoreActions = !showMoreActions
-    }
 
-    val groupIcon = when (expandedGroup) {
+    val targetIcon = when (targetKind) {
         "Link" -> Icons.Default.Link
         "Video" -> Icons.Default.PlayArrow
         else -> Icons.Default.Image
@@ -8170,14 +8225,14 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)
         ) {
             MilaIconOrb(
-                groupIcon,
+                targetIcon,
                 tint = profileAccent,
                 size = MilaTokens.Space.dp32,
                 iconSize = MilaTokens.Space.dp16
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp1)) {
                 Text(
-                    "$expandedGroup · $previewHost",
+                    "$targetKind · $previewHost",
                     fontSize = MilaTokens.Type.bodySmall,
                     lineHeight = MilaTokens.Type.titleSmall,
                     fontWeight = FontWeight.SemiBold,
@@ -8197,45 +8252,32 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                 }
             }
         }
-        if (groups.size > 1) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp4),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                groups.forEach { group ->
-                    val icon = when (group) {
-                        "Link" -> Icons.Default.Link
-                        "Video" -> Icons.Default.PlayArrow
-                        else -> Icons.Default.Image
-                    }
-                    MilaPillAction(
-                        label = group,
-                        accent = profileAccent,
-                        selected = expandedGroup == group,
-                        modifier = Modifier.weight(1f),
-                        height = MilaTokens.Space.dp36,
-                        maxWidth = null,
-                        labelFontSize = MilaTokens.Type.caption,
-                        labelLineHeight = MilaTokens.Type.bodySmall,
-                        horizontalPadding = MilaTokens.Space.dp4,
-                        contentGap = MilaTokens.Space.dp5,
-                        leadingContent = {
-                            MilaIconOrb(
-                                icon,
-                                tint = profileAccent,
-                                size = MilaTokens.Space.dp20,
-                                iconSize = MilaTokens.Space.dp11
-                            )
-                        },
-                        onClick = { expandedGroup = group }
-                    )
-                }
-            }
-        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
-        ContextMenuActionRow(menuActions)
-        if (linkTarget.isNullOrBlank()) {
+        ContextMenuActionRow(visibleActions)
+        if (primaryActions.isNotEmpty()) {
+            MilaPillAction(
+                label = if (showMoreActions) "Less" else "More",
+                accent = profileAccent,
+                selected = showMoreActions,
+                modifier = Modifier.fillMaxWidth(),
+                height = MilaTokens.Space.dp36,
+                maxWidth = null,
+                labelFontSize = MilaTokens.Type.caption,
+                labelLineHeight = MilaTokens.Type.bodySmall,
+                horizontalPadding = MilaTokens.Space.dp10,
+                contentGap = MilaTokens.Space.dp6,
+                leadingContent = {
+                    MilaIconOrb(
+                        if (showMoreActions) Icons.Default.ExpandLess else Icons.Default.MoreVert,
+                        tint = profileAccent,
+                        size = MilaTokens.Space.dp20,
+                        iconSize = MilaTokens.Space.dp11
+                    )
+                },
+                onClick = { showMoreActions = !showMoreActions }
+            )
+        }
+        if (previewTarget.isNullOrBlank()) {
             Text(
                 "This item is no longer available.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

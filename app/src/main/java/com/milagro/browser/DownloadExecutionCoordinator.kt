@@ -51,6 +51,7 @@ internal object DownloadExecutionCoordinator {
     internal const val KEY_JOB_PAUSED_PREFIX = "job_paused_"
     internal const val EXTRA_PROFILE_ID = "mila.download.profile_id"
     internal const val EXTRA_WIFI_ONLY = "mila.download.wifi_only"
+    internal const val EXTRA_OPEN_DOWNLOADS = "mila.open_downloads"
     private const val JOB_ID_BASE = 41_000
     private const val NOTIFICATION_CHANNEL_ID = "mila_download_transfers"
     internal const val NOTIFICATION_CHANNEL = NOTIFICATION_CHANNEL_ID
@@ -251,6 +252,9 @@ internal object DownloadExecutionCoordinator {
     ): PendingIntent {
         val intent = Intent(context, DownloadNotificationActionReceiver::class.java)
             .setAction(action)
+            .setData(
+                Uri.parse("mila-download://action/${profileId.orEmpty()}/$action/$downloadId")
+            )
             .putExtra(EXTRA_PROFILE_ID, profileId.orEmpty())
             .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
         val requestCode = (profileId.orEmpty().hashCode() * 31) +
@@ -270,6 +274,8 @@ internal object DownloadExecutionCoordinator {
         profileId: String? = null
     ): Notification {
         val openIntent = Intent(context, BrowserActivity::class.java)
+            .setData(Uri.parse("mila-download://open"))
+            .putExtra(EXTRA_OPEN_DOWNLOADS, true)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pendingIntent = PendingIntent.getActivity(
             context,

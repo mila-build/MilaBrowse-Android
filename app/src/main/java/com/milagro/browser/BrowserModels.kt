@@ -904,6 +904,9 @@ internal fun normalizeBrowserInput(input: String, searchEngine: String): String 
         "Bing" -> "https://www.bing.com/search?q="
         "DuckDuckGo" -> "https://duckduckgo.com/?q="
         "Brave" -> "https://search.brave.com/search?q="
+        "Yahoo" -> "https://search.yahoo.com/search?p="
+        "Yandex" -> "https://yandex.com/search/?text="
+        "Startpage" -> "https://www.startpage.com/sp/search?query="
         else -> "https://www.google.com/search?q="
     }
     return searchBase + encodedQuery
