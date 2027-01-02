@@ -1108,7 +1108,8 @@ internal fun paletteColorAt(index: Int): Int =
 
 data class MilaPalette(
     val name: String,
-    val color: Long
+    val color: Long,
+    val endColor: Long? = null
 )
 
 data class MilaGradientPalette(val name: String, val startColor: Long, val endColor: Long)
@@ -1281,7 +1282,7 @@ val milaPalettes = listOf(
     MilaPalette("Lime", 0xFF65A30DL),
     MilaPalette("Azure", 0xFF2563EBL),
     MilaPalette("Moss", 0xFF6B7F3AL),
-    MilaPalette("Denim", 0xFF365F91L)
+    MilaPalette("Soft white", 0xFFF8FAFCL, 0xFFB6C2D1L)
 )
 
 

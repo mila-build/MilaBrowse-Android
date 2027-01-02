@@ -393,6 +393,8 @@ class BrowserController(
     var addressDisplayMode by mutableStateOf("Page title")
     var pageCacheEnabled by mutableStateOf(true)
     var dataSaverEnabled by mutableStateOf(false)
+    var homePageMode by mutableStateOf("Home")
+    var startPageUrl by mutableStateOf("")
     var swipeToRefreshEnabled by mutableStateOf(true)
     var hapticFeedbackEnabled by mutableStateOf(DEFAULT_HAPTIC_FEEDBACK_ENABLED)
     var profileSwitchSoundEnabled by mutableStateOf(DEFAULT_PROFILE_SWITCH_SOUND_ENABLED)
@@ -494,6 +496,15 @@ class BrowserController(
         private set
     var adBlockListsError by mutableStateOf("")
         private set
+    private val adBlockBlockedByProfile = HashMap<String, Int>()
+    private val adBlockBlockedLock = Any()
+    @Volatile private var adBlockCounterFlushScheduled = false
+    private val adBlockCounterFlushRunnable = Runnable {
+        adBlockCounterFlushScheduled = false
+        adBlockBlockedRevision += 1
+    }
+    var adBlockBlockedRevision by mutableIntStateOf(0)
+        private set
     var externalAppLinkMode by mutableStateOf(DEFAULT_EXTERNAL_APP_LINK_MODE)
     var pendingExternalAppLink by mutableStateOf<String?>(null)
         private set
@@ -526,6 +537,13 @@ class BrowserController(
     fun dismissPendingDownload() {
         pendingDownloadConfirmation = null
     }
+    var downloadProgressDialogVisible by mutableStateOf(false)
+        private set
+    fun dismissDownloadProgressDialog() {
+        downloadProgressDialogVisible = false
+    }
+    fun downloadProgressItemForCurrentProfile(): MilaDownload? =
+        downloadsForCurrentProfile().lastOrNull()
     private var toastAction: (() -> Unit)? = null
     private val pendingUndoActions = mutableListOf<PendingBrowserUndo>()
     var undoMessage by mutableStateOf("")
@@ -567,7 +585,9 @@ class BrowserController(
     private var fullscreenVideoCallback: WebChromeClient.CustomViewCallback? = null
     private var fullscreenVideoTabId: String? = null
     private var originalDecorSystemUiVisibility = 0
+    private var fullscreenOriginalDecorBackground: android.graphics.drawable.Drawable? = null
     private var hadFullscreenWindowFlag = false
+    private var hadKeepScreenOnFlag = false
     var isFullscreenVideo by mutableStateOf(false)
         private set
     private var pendingCameraCaptureUri: Uri? = null
@@ -3081,7 +3101,37 @@ class BrowserController(
         return false
     }
 
+    fun updateHomePageMode(value: String) {
+        val normalized = value.takeIf { it in setOf("Home", "New tab", "Start page", "History") } ?: "Home"
+        homePageMode = normalized
+        persistSetting("homePageMode", normalized)
+    }
+
+    fun updateStartPageUrl(value: String) {
+        startPageUrl = value.trim()
+        persistSetting("startPageUrl", startPageUrl)
+    }
+
     fun goHome() {
+        if (homePageMode == "History") {
+            sheet = MilaSheet.NONE
+            screen = MilaScreen.HISTORY
+            return
+        }
+        if (homePageMode == "New tab") {
+            sheet = MilaSheet.NONE
+            createTab("about:blank")
+            return
+        }
+        if (homePageMode == "Start page") {
+            val raw = startPageUrl.trim()
+            val startUrl = if (raw.contains("://")) raw else if (raw.isNotBlank()) "https://$raw" else ""
+            if (isHttpOrHttpsUrl(startUrl)) {
+                sheet = MilaSheet.NONE
+                navigate(startUrl)
+                return
+            }
+        }
         val tab = activeTab ?: return
         rendererCrashStoppedTabs.remove(tab.id)
         rendererCrashTimestamps.remove(tab.id)
@@ -3128,20 +3178,20 @@ class BrowserController(
         fullscreenVideoView = customView
         fullscreenVideoCallback = callback
         fullscreenVideoTabId = tabId
-        originalDecorSystemUiVisibility = decor.systemUiVisibility
+        fullscreenOriginalDecorBackground = decor.background
         hadFullscreenWindowFlag =
             (activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0
-        activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        @Suppress("DEPRECATION")
-        run {
-            decor.systemUiVisibility =
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-        }
+        hadKeepScreenOnFlag =
+            (activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+        activity.window.addFlags(
+            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        )
+        decor.setBackgroundColor(android.graphics.Color.BLACK)
+        val insetsController = androidx.core.view.WindowInsetsControllerCompat(activity.window, decor)
+        insetsController.systemBarsBehavior =
+            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         (customView.parent as? ViewGroup)?.removeView(customView)
         customView.setBackgroundColor(android.graphics.Color.BLACK)
         root.addView(
@@ -3183,13 +3233,17 @@ class BrowserController(
         fullscreenVideoCallback = null
         (view.parent as? ViewGroup)?.removeView(view)
         val decor = activity.window.decorView
-        @Suppress("DEPRECATION")
-        run { decor.systemUiVisibility = originalDecorSystemUiVisibility }
         if (hadFullscreenWindowFlag) {
             activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
         } else {
             activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
         }
+        if (!hadKeepScreenOnFlag) {
+            activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        val insetsController = androidx.core.view.WindowInsetsControllerCompat(activity.window, decor)
+        insetsController.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        decor.background = fullscreenOriginalDecorBackground
         isFullscreenVideo = false
         runCatching { callback?.onCustomViewHidden() }
     }
@@ -3811,10 +3865,12 @@ class BrowserController(
             allowContentAccess = true
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = this@BrowserController.safeBrowsingEnabled
-            cacheMode = if (this@BrowserController.pageCacheEnabled) {
-                android.webkit.WebSettings.LOAD_DEFAULT
-            } else {
+            cacheMode = if (!this@BrowserController.pageCacheEnabled) {
                 android.webkit.WebSettings.LOAD_NO_CACHE
+            } else if (this@BrowserController.dataSaverEnabled) {
+                android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
+            } else {
+                android.webkit.WebSettings.LOAD_DEFAULT
             }
         }
 
@@ -3839,6 +3895,7 @@ class BrowserController(
                     val isGoogleAuthResource = shouldBypassGoogleOAuthResourceBlocking(requestUrl, pageUrl)
                     val resourceType = AdBlockResourceType.fromRequest(request.requestHeaders, requestUrl)
                     if (!isGoogleAuthResource && adBlockRuleSet.shouldBlock(requestUrl, pageUrl, resourceType)) {
+                        recordAdBlockHit(tabs.firstOrNull { it.id == tabId }?.profileId ?: activeProfileId)
                         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                     }
                 }
@@ -3848,11 +3905,11 @@ class BrowserController(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
+                if (!request.isForMainFrame) return false
                 if (isExternalAppLinkScheme(scheme)) {
                     handleExternalAppLink(uri.toString(), tabId)
                     return true
                 }
-                if (!request.isForMainFrame) return false
                 if (isHttpOrHttpsUrl(uri.toString())) {
                     val navigationUrl = uri.toString()
 
@@ -3915,7 +3972,9 @@ class BrowserController(
                     // Ordinary HTTP(S) links always navigate in this WebView.
                     return false
                 }
-                return true
+                // Allow inline and internal schemes so redirects and player
+                // hand-offs are not mistaken for unsupported external apps.
+                return scheme !in setOf("about", "data", "blob", "javascript", "file", "content")
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -4557,6 +4616,15 @@ class BrowserController(
      * Used before a tab switch, profile switch or sheet opening so the tab grid
      * always shows a fresh lightweight thumbnail for the page the user just left.
      */
+    /** Refresh the active tab card once overlays close, without blocking the sheet. */
+    fun captureActiveTabPreviewSoon() {
+        if (privateMode || !showTabPreviews || !activityResumed) return
+        if (screen != MilaScreen.BROWSER || sheet != MilaSheet.NONE) return
+        val tabId = activeTabId.takeIf { it.isNotBlank() } ?: return
+        val view = webViews[tabId] ?: return
+        scheduleTabPreviewCapture(tabId, view, delayMillis = 220L)
+    }
+
     private fun requestActiveTabPreviewCapture(allowWhileSheetOpen: Boolean = false) {
         if (privateMode || !showTabPreviews || !activityResumed) return
         if (screen != MilaScreen.BROWSER) return
@@ -4741,8 +4809,6 @@ class BrowserController(
                         currentTab == null || privateMode || !activityResumed ||
                         !showTabPreviews ||
                         (activeTabId != tab.id && tab.id !in previewCaptureOutgoingTabs) ||
-                        screen != MilaScreen.BROWSER ||
-                        (sheet != MilaSheet.NONE && !allowWhileSheetOpen) ||
                         previewCaptureVersions[tab.id] != token
                     ) {
                         temporaryFile.delete()
@@ -6028,7 +6094,8 @@ class BrowserController(
                 ) return@withContext
                 if (enqueueResult.isSuccess) {
                     sheet = MilaSheet.NONE
-                    screen = MilaScreen.DOWNLOADS
+                    downloadProgressDialogVisible = true
+                    toastText = "Download started"
                 } else {
                     toastText = "Download couldn't start"
                 }
@@ -6565,6 +6632,13 @@ class BrowserController(
             zip.getEntry("AndroidManifest.xml") != null && zip.getEntry("classes.dex") != null
         }
     }.getOrDefault(false)
+
+    /** Local file for a completed download, including the private download store. */
+    fun resolveDownloadFile(item: MilaDownload): File? = if (privateMode) {
+        privateDownloadFiles[item.id]
+    } else {
+        item.filePath?.let(::File)
+    }
 
     fun openDownload(item: MilaDownload) {
         if (item.status != "Complete") {
@@ -7274,6 +7348,9 @@ class BrowserController(
             ?.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Page title"
         pageCacheEnabled = prefs.getBoolean("pageCacheEnabled", true)
         dataSaverEnabled = prefs.getBoolean("dataSaverEnabled", false)
+        homePageMode = prefs.getString("homePageMode", "Home")
+            ?.takeIf { it in setOf("Home", "New tab", "Start page", "History") } ?: "Home"
+        startPageUrl = prefs.getString("startPageUrl", "").orEmpty()
         swipeToRefreshEnabled = prefs.getBoolean("swipeToRefreshEnabled", true)
         hapticFeedbackEnabled = prefs.getBoolean("hapticFeedbackEnabled", DEFAULT_HAPTIC_FEEDBACK_ENABLED)
         profileSwitchSoundEnabled = prefs.getBoolean("profileSwitchSoundEnabled", DEFAULT_PROFILE_SWITCH_SOUND_ENABLED)
@@ -7658,19 +7735,47 @@ class BrowserController(
     }
     private fun performImportantHapticFeedback() {
         if (!hapticFeedbackEnabled) return
+        val performed = runCatching {
+            activity.window.decorView.performHapticFeedback(
+                HapticFeedbackConstants.CONTEXT_CLICK,
+                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+            )
+        }.getOrDefault(false)
+        if (performed) return
+        // Some WebView-heavy devices report the decor view as not haptic-capable.
+        // Fall back to the platform vibrator so the setting still works.
         runCatching {
-            activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val vibrator = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                (activity.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE)
+                    as android.os.VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                (activity.getSystemService(android.content.Context.VIBRATOR_SERVICE)
+                    as android.os.Vibrator)
+            }
+            if (!vibrator.hasVibrator()) return
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                vibrator.vibrate(
+                    android.os.VibrationEffect.createOneShot(
+                        18L,
+                        android.os.VibrationEffect.DEFAULT_AMPLITUDE
+                    )
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(18L)
+            }
         }
     }
     private fun playProfileSwitchSound() {
         if (!profileSwitchSoundEnabled) return
-        val tone = runCatching { ToneGenerator(AudioManager.STREAM_SYSTEM, 20) }.getOrNull() ?: return
-        val started = runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 26) }.getOrDefault(false)
+        val tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 60) }.getOrNull() ?: return
+        val started = runCatching { tone.startTone(ToneGenerator.TONE_PROP_ACK, 45) }.getOrDefault(false)
         if (!started) {
             runCatching { tone.release() }
             return
         }
-        Handler(Looper.getMainLooper()).postDelayed({ runCatching { tone.release() } }, 90L)
+        Handler(Looper.getMainLooper()).postDelayed({ runCatching { tone.release() } }, 140L)
     }
     fun updateAccentStrength(value: String) {
         val normalized = value.takeIf { it in accentStrengthOptions } ?: "Strong"
@@ -7714,7 +7819,11 @@ class BrowserController(
     }
     fun updatePageCacheEnabled(value: Boolean) {
         pageCacheEnabled = value
-        val mode = if (value) android.webkit.WebSettings.LOAD_DEFAULT else android.webkit.WebSettings.LOAD_NO_CACHE
+        val mode = when {
+            !value -> android.webkit.WebSettings.LOAD_NO_CACHE
+            dataSaverEnabled -> android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
+            else -> android.webkit.WebSettings.LOAD_DEFAULT
+        }
         scheduleWebViewUpdates("page-cache-mode") { _, webView ->
             webView.settings.cacheMode = mode
         }
@@ -7904,12 +8013,18 @@ class BrowserController(
 
     fun updateDataSaverEnabled(value: Boolean) {
         dataSaverEnabled = value
+        val cacheMode = when {
+            !pageCacheEnabled -> android.webkit.WebSettings.LOAD_NO_CACHE
+            value -> android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
+            else -> android.webkit.WebSettings.LOAD_DEFAULT
+        }
         scheduleWebViewUpdates("data-saver-enabled") { _, view ->
             view.settings.blockNetworkImage = shouldBlockNetworkImages(imagesEnabled, value)
+            view.settings.cacheMode = cacheMode
         }
         persistSetting("dataSaverEnabled", value)
         toastText = if (value) {
-            "Data Saver enabled: network images will be skipped"
+            "Data Saver enabled: network images are skipped and cached files are reused"
         } else {
             "Data Saver disabled"
         }
@@ -8057,6 +8172,24 @@ class BrowserController(
             if (!openedAppDetails) {
                 toastText = "Couldn't open Android default-app settings. Open Settings > Apps > Default apps > Browser app to choose Mila Browse"
             }
+        }
+    }
+
+    fun adBlockBlockedCountForCurrentProfile(): Int {
+        // Reading the revision makes Compose observe coalesced counter updates.
+        adBlockBlockedRevision
+        synchronized(adBlockBlockedLock) {
+            return adBlockBlockedByProfile[activeProfileId] ?: 0
+        }
+    }
+
+    private fun recordAdBlockHit(profileId: String) {
+        synchronized(adBlockBlockedLock) {
+            adBlockBlockedByProfile[profileId] = (adBlockBlockedByProfile[profileId] ?: 0) + 1
+        }
+        if (!adBlockCounterFlushScheduled) {
+            adBlockCounterFlushScheduled = true
+            webViewUpdateHandler.postDelayed(adBlockCounterFlushRunnable, 350L)
         }
     }
 

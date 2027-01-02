@@ -115,7 +115,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -287,6 +289,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
@@ -1521,11 +1524,17 @@ private fun BrowserScreen(controller: BrowserController) {
     LaunchedEffect(controller.screen, tab?.id) {
         if (isBrowserScreen && showWebPage) {
             // Resume the same renderer/document after the overlay disappears.
+            // Overlays never pause the WebView, so Back returns to a live page
+            // instead of redrawing or reloading it.
             controller.refreshActiveWebViewAfterOverlay()
-        } else {
-            // Pause only this renderer; keep the native WebView attached so
-            // its document/history/form state survive route transitions.
-            controller.pauseActiveWebViewForOverlay()
+        }
+    }
+
+    LaunchedEffect(controller.sheet, controller.screen, tab?.id) {
+        if (controller.sheet == MilaSheet.NONE && isBrowserScreen && showWebPage) {
+            // A preview requested while a sheet was open was skipped. Capture it
+            // shortly after the sheet closes so tab cards stay current.
+            controller.captureActiveTabPreviewSoon()
         }
     }
 
@@ -1693,6 +1702,55 @@ private fun BrowserScreen(controller: BrowserController) {
                 }
             }
         )
+    }
+
+    if (controller.downloadProgressDialogVisible) {
+        val activeDownload = controller.downloadProgressItemForCurrentProfile()
+        if (activeDownload == null) {
+            LaunchedEffect(Unit) {
+                delay(1200L)
+                controller.dismissDownloadProgressDialog()
+            }
+        } else {
+            val finished = activeDownload.status in setOf("Complete", "Failed", "Cancelled")
+            LaunchedEffect(activeDownload.id, activeDownload.status) {
+                delay(if (finished) 1600L else 4500L)
+                controller.dismissDownloadProgressDialog()
+            }
+            MilaCompactDialog(
+                onDismissRequest = controller::dismissDownloadProgressDialog,
+                headerIcon = Icons.Default.Download,
+                title = { Text(downloadDisplayName(activeDownload.title)) },
+                headerSupportingText = if (activeDownload.status == "Complete") "Download complete" else "Download in progress",
+                text = {
+                    val percent = (activeDownload.progressPercent ?: 0).coerceIn(0, 100)
+                    Column(verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7)) {
+                        LinearProgressIndicator(
+                            progress = { percent / 100f },
+                            modifier = Modifier.fillMaxWidth().height(MilaTokens.Space.dp5)
+                        )
+                        Text(
+                            if (activeDownload.totalBytes > 0L) {
+                                "${formatDownloadBytes(activeDownload.downloadedBytes)} / ${formatDownloadBytes(activeDownload.totalBytes)} · $percent%"
+                            } else {
+                                "${formatDownloadBytes(activeDownload.downloadedBytes)} downloaded"
+                            },
+                            fontSize = MilaTokens.Type.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        controller.dismissDownloadProgressDialog()
+                        controller.navigateToScreen(MilaScreen.DOWNLOADS)
+                    }) { Text("Details") }
+                },
+                dismissButton = {
+                    TextButton(onClick = controller::dismissDownloadProgressDialog) { Text("Hide") }
+                }
+            )
+        }
     }
 }
 
@@ -1875,6 +1933,7 @@ private fun NewTabPage(controller: BrowserController, modifier: Modifier = Modif
                 Spacer(Modifier.height(MilaTokens.Space.dp26))
                 SearchField(
                     searchEngine = controller.searchEngine,
+                    onSearchEngineChange = controller::updateSearchEngine,
                     resetKey = controller.activeTabId,
                     onSubmit = { controller.navigate(it) },
                     placeholder = "Search with Mila Browse",
@@ -1890,7 +1949,13 @@ private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
     val host = runCatching { tab.url.toUri().host }
         .getOrNull()?.lowercase()?.removePrefix("www.")?.trimEnd('.')
         ?.takeIf { it.isNotBlank() }
-    val title = tab.title.takeIf { it.isNotBlank() && it != tab.url }
+    val title = tab.title.trim().takeIf { value ->
+        value.isNotBlank() &&
+            value != tab.url &&
+            !value.startsWith("http://", ignoreCase = true) &&
+            !value.startsWith("https://", ignoreCase = true) &&
+            value != host
+    }
     return when (mode) {
         "Page title" -> title ?: host ?: "Search or type URL"
         "Subdomain" -> host ?: title ?: "Search or type URL"
@@ -2702,9 +2767,14 @@ private fun milaSearchFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
 )
 
+private val milaSearchEngineOptions = listOf(
+    "Google", "Bing", "DuckDuckGo", "Brave", "Yahoo", "Yandex", "Startpage"
+)
+
 @Composable
 private fun SearchField(
     searchEngine: String,
+    onSearchEngineChange: (String) -> Unit,
     resetKey: String,
     onSubmit: (String) -> Unit,
     placeholder: String,
@@ -2742,6 +2812,7 @@ private fun SearchField(
         }
     }
     LaunchedEffect(resetKey) { searchInput.text.clear() }
+    var engineMenuExpanded by remember { mutableStateOf(false) }
     MilaInputSurface(
         style = MilaInputSurfaceStyle.HOME_SEARCH,
         modifier = modifier
@@ -2751,7 +2822,30 @@ private fun SearchField(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp10)
         ) {
-            SearchEngineMark(searchEngine, size = MilaTokens.Space.dp21)
+            Box {
+                Box(
+                    modifier = Modifier.size(MilaTokens.Space.dp34).clip(CircleShape)
+                        .milaButtonAction("Search engine $searchEngine", onClick = { engineMenuExpanded = true }),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SearchEngineMark(searchEngine, size = MilaTokens.Space.dp21)
+                }
+                MilaDropdownMenu(
+                    expanded = engineMenuExpanded,
+                    onDismissRequest = { engineMenuExpanded = false }
+                ) {
+                    milaSearchEngineOptions.forEach { engine ->
+                        DropdownMenuItem(
+                            text = { Text(engine) },
+                            leadingIcon = { SearchEngineMark(engine) },
+                            onClick = {
+                                engineMenuExpanded = false
+                                onSearchEngineChange(engine)
+                            }
+                        )
+                    }
+                }
+            }
             AndroidView(
                 factory = { searchInput },
                 modifier = Modifier.weight(1f).heightIn(min = MilaTokens.Space.dp44),
@@ -3494,25 +3588,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        MilaAnimatedVisibility(
-            visible = expandedProfilePicker == "icons",
-            enter = fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
-                slideInVertically(
-                    animationSpec = spring(
-                        dampingRatio = 0.9f,
-                        stiffness = MilaTokens.Motion.springStiffness
-                    ),
-                    initialOffsetY = { height -> height / 4 }
-                ),
-            exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
-                slideOutVertically(
-                    animationSpec = tween(
-                        durationMillis = MilaTokens.Motion.transition,
-                        easing = FastOutSlowInEasing
-                    ),
-                    targetOffsetY = { height -> -height / 4 }
-                )
-        ) {
+        if (expandedProfilePicker == "icons") {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
                 color = profileAccent.copy(alpha = 0.055f),
@@ -3555,25 +3631,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        MilaAnimatedVisibility(
-            visible = expandedProfilePicker == "pill-gradient",
-            enter = fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
-                slideInVertically(
-                    animationSpec = spring(
-                        dampingRatio = 0.9f,
-                        stiffness = MilaTokens.Motion.springStiffness
-                    ),
-                    initialOffsetY = { height -> height / 4 }
-                ),
-            exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
-                slideOutVertically(
-                    animationSpec = tween(
-                        durationMillis = MilaTokens.Motion.transition,
-                        easing = FastOutSlowInEasing
-                    ),
-                    targetOffsetY = { height -> -height / 4 }
-                )
-        ) {
+        if (expandedProfilePicker == "pill-gradient") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = milaCorner(MilaTokens.Space.dp14),
@@ -3646,25 +3704,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 }
             }
         }
-        MilaAnimatedVisibility(
-            visible = expandedProfilePicker == "colors",
-            enter = fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
-                slideInVertically(
-                    animationSpec = spring(
-                        dampingRatio = 0.9f,
-                        stiffness = MilaTokens.Motion.springStiffness
-                    ),
-                    initialOffsetY = { height -> height / 4 }
-                ),
-            exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
-                slideOutVertically(
-                    animationSpec = tween(
-                        durationMillis = MilaTokens.Motion.transition,
-                        easing = FastOutSlowInEasing
-                    ),
-                    targetOffsetY = { height -> -height / 4 }
-                )
-        ) {
+        if (expandedProfilePicker == "colors") {
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = milaCorner(MilaTokens.Space.dp15),
                 color = profileAccent.copy(alpha = 0.055f),
@@ -3695,7 +3735,7 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                                 ) {
                                     Box(
                                         Modifier.size(MilaTokens.Space.dp23).clip(CircleShape)
-                                            .background(Color(palette.color.toInt()))
+                                            .background(paletteBrush(palette))
                                             .then(if (controller.profileDraftAccent == index)
                                                 Modifier.border(MilaTokens.Space.dp2, profileAccent, CircleShape) else Modifier),
                                         contentAlignment = Alignment.Center
@@ -3802,10 +3842,7 @@ private fun SettingsCategoryAccordion(
             visible = expanded,
             enter = expandVertically(
                 expandFrom = Alignment.Top,
-                animationSpec = spring(
-                    dampingRatio = 0.92f,
-                    stiffness = MilaTokens.Motion.springStiffness
-                )
+                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
             ) + fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)),
             exit = shrinkVertically(
                 shrinkTowards = Alignment.Top,
@@ -3959,7 +3996,7 @@ private fun SettingsScreen(controller: BrowserController) {
     Column(Modifier.fillMaxSize().padding(horizontal = MilaTokens.Layout.Settings.screenInset)) {
         ScreenHeader(
             title = "Settings",
-            subtitle = "Five focused areas for browser settings, plus About.",
+            subtitle = "",
             actionIcon = Icons.Default.Search,
             actionIconDescription = "Search settings",
             onAction = {
@@ -4059,6 +4096,24 @@ private fun SettingsScreen(controller: BrowserController) {
                         onChange = controller::updateAddressSuggestionsEnabled,
                         helpText = "Show suggestions while editing the address or search field."
                     )
+                    SectionTitle("Home & start page")
+                    SettingChoice(
+                        "Home button",
+                        controller.homePageMode,
+                        listOf("Home", "New tab", "Start page", "History"),
+                        helpText = "Choose what the Home button opens. Home keeps the New Tab page in the current tab. Start page loads your own URL. History opens the History screen."
+                    ) { controller.updateHomePageMode(it) }
+                    if (controller.homePageMode == "Start page") {
+                        OutlinedTextField(
+                            colors = milaSearchFieldColors(),
+                            value = controller.startPageUrl,
+                            onValueChange = controller::updateStartPageUrl,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Start page URL", fontSize = MilaTokens.Type.label) },
+                            placeholder = { Text("https://example.com", fontSize = MilaTokens.Type.label) }
+                        )
+                    }
                 }
             }
 
@@ -4502,7 +4557,7 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
                         ) {
                             Box(
                                 Modifier.size(MilaTokens.Space.dp25).clip(CircleShape)
-                                    .background(Color(palette.color.toInt()))
+                                    .background(paletteBrush(palette))
                                     .then(
                                         if (controller.activePaletteIndex == index) {
                                             Modifier.border(MilaTokens.Space.dp2, MaterialTheme.colorScheme.onSurface, CircleShape)
@@ -5788,6 +5843,86 @@ private fun ReaderModeScreen(controller: BrowserController) {
     }
 }
 
+private val milaImageExtensions = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "avif")
+
+@Composable
+private fun DownloadFileArtwork(
+    item: MilaDownload,
+    controller: BrowserController,
+    fileIcon: ImageVector,
+    tint: Color,
+    contentDescription: String
+) {
+    val context = LocalContext.current
+    val file = controller.resolveDownloadFile(item)
+    val extension = contentDescription.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val isImage = extension in milaImageExtensions
+    val isApk = extension == "apk"
+    val artwork by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = file?.absolutePath,
+        key2 = isImage,
+        key3 = isApk
+    ) {
+        value = if (file == null) null else withContext(Dispatchers.IO) {
+            runCatching {
+                when {
+                    isImage -> {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(file.absolutePath, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+                        var sample = 1
+                        while (bounds.outWidth / sample > 96 || bounds.outHeight / sample > 96) sample *= 2
+                        BitmapFactory.decodeFile(
+                            file.absolutePath,
+                            BitmapFactory.Options().apply {
+                                inSampleSize = sample
+                                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                            }
+                        )?.asImageBitmap()
+                    }
+                    isApk -> {
+                        val packageManager = context.packageManager
+                        val info = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                            ?: return@runCatching null
+                        info.applicationInfo?.apply {
+                            sourceDir = file.absolutePath
+                            publicSourceDir = file.absolutePath
+                        }
+                        info.applicationInfo?.let { packageManager.loadIcon(it) }?.let { drawable ->
+                            val bitmap = android.graphics.Bitmap.createBitmap(
+                                96, 96, android.graphics.Bitmap.Config.ARGB_8888
+                            )
+                            val canvas = android.graphics.Canvas(bitmap)
+                            drawable.setBounds(0, 0, canvas.width, canvas.height)
+                            drawable.draw(canvas)
+                            bitmap.asImageBitmap()
+                        }
+                    }
+                    else -> null
+                }
+            }.getOrNull()
+        }
+    }
+    val displayed = artwork
+    if (displayed != null) {
+        Image(
+            bitmap = displayed,
+            contentDescription = contentDescription,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.size(MilaTokens.Space.dp34).clip(milaCorner(MilaTokens.Space.dp12))
+        )
+    } else {
+        MilaIconOrb(
+            if (isApk) Icons.Default.Android else fileIcon,
+            tint = tint,
+            size = MilaTokens.Space.dp34,
+            iconSize = MilaTokens.Space.dp17,
+            contentDescription = contentDescription
+        )
+    }
+}
+
 @Composable
 private fun DownloadsScreen(controller: BrowserController) {
     val context = LocalContext.current
@@ -5854,6 +5989,7 @@ private fun DownloadsScreen(controller: BrowserController) {
         mutableStateOf(true)
     }
     var deletingDownload by remember { mutableStateOf<MilaDownload?>(null) }
+    var imagePreviewItem by remember { mutableStateOf<MilaDownload?>(null) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showClearCompletedConfirmation by remember { mutableStateOf(false) }
     var showQueueSettings by remember { mutableStateOf(false) }
@@ -6127,6 +6263,8 @@ private fun DownloadsScreen(controller: BrowserController) {
                         "mp3", "wav", "ogg", "m4a", "aac" -> Icons.Default.MusicNote
                         "zip", "gz", "7z", "rar", "tar", "bz2" -> Icons.Default.Folder
                         "html", "htm", "txt", "md", "csv", "json", "xml" -> Icons.Default.Article
+                        "mp4", "mkv", "webm", "mov", "avi", "3gp" -> Icons.Default.Movie
+                        "apk", "apks", "xapk" -> Icons.Default.Android
                         else -> Icons.Default.Download
                     }
                     val statusAccent = when (item.status) {
@@ -6152,7 +6290,10 @@ private fun DownloadsScreen(controller: BrowserController) {
                     Column(
                         modifier = Modifier.fillMaxWidth()
                             .clip(rowShape)
-                            .clickable(enabled = item.status == "Complete") { controller.openDownload(item) }
+                            .clickable(enabled = item.status == "Complete") {
+                                if (fileExtension in milaImageExtensions) imagePreviewItem = item
+                                else controller.openDownload(item)
+                            }
                             .background(
                                 Brush.linearGradient(
                                     listOf(
@@ -6171,11 +6312,11 @@ private fun DownloadsScreen(controller: BrowserController) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp6)
                         ) {
-                            MilaIconOrb(
-                                fileIcon,
+                            DownloadFileArtwork(
+                                item = item,
+                                controller = controller,
+                                fileIcon = fileIcon,
                                 tint = downloadProfileAccent,
-                                size = MilaTokens.Space.dp34,
-                                iconSize = MilaTokens.Space.dp17,
                                 contentDescription = displayName
                             )
                             Row(
@@ -6443,6 +6584,64 @@ private fun DownloadsScreen(controller: BrowserController) {
             },
             dismissButton = {
                 TextButton(onClick = { deletingDownload = null }) { Text("Cancel") }
+            }
+        )
+    }
+    imagePreviewItem?.let { item ->
+        MilaCompactDialog(
+            onDismissRequest = { imagePreviewItem = null },
+            headerIcon = Icons.Default.Image,
+            title = { Text(downloadDisplayName(item.title)) },
+            headerSupportingText = "Image preview",
+            text = {
+                val file = controller.resolveDownloadFile(item)
+                val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+                    initialValue = null,
+                    key1 = file?.absolutePath
+                ) {
+                    value = if (file == null) null else withContext(Dispatchers.IO) {
+                        runCatching {
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeFile(file.absolutePath, bounds)
+                            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+                            var sample = 1
+                            while (bounds.outWidth / sample > 1080 || bounds.outHeight / sample > 1080) sample *= 2
+                            BitmapFactory.decodeFile(
+                                file.absolutePath,
+                                BitmapFactory.Options().apply {
+                                    inSampleSize = sample
+                                    inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                                }
+                            )?.asImageBitmap()
+                        }.getOrNull()
+                    }
+                }
+                val bitmap = preview
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = "Downloaded image preview",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = MilaTokens.Space.dp360)
+                            .clip(milaCorner(MilaTokens.Space.dp12))
+                    )
+                } else if (file == null) {
+                    Text("This image file is unavailable.", fontSize = MilaTokens.Type.bodySmall)
+                } else {
+                    Box(
+                        Modifier.fillMaxWidth().height(MilaTokens.Space.dp120),
+                        contentAlignment = Alignment.Center
+                    ) { CircularProgressIndicator() }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    imagePreviewItem = null
+                    controller.openDownload(item)
+                }) { Text("Open in Android") }
+            },
+            dismissButton = {
+                TextButton(onClick = { imagePreviewItem = null }) { Text("Close") }
             }
         )
     }
@@ -6969,6 +7168,12 @@ private fun ProfileMoreToolsContent(
                                 },
                                 fontSize = MilaTokens.Type.tiny,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                "${controller.adBlockBlockedCountForCurrentProfile()} ads and trackers blocked in this profile",
+                                fontSize = MilaTokens.Type.tiny,
+                                fontWeight = FontWeight.Medium,
+                                color = profileAccent
                             )
                             if (controller.adBlockListsError.isNotBlank()) {
                                 Text(
@@ -8650,6 +8855,7 @@ private fun ContextMenuActionRow(actions: List<ContextMenuAction>) {
 private fun SiteInfoSheet(controller: BrowserController) {
     val url = controller.activeTab?.url.orEmpty()
     val secure = url.startsWith("https://")
+    var confirmClearSiteData by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = MilaTokens.Layout.Dialog.horizontalPadding)
@@ -8722,7 +8928,7 @@ private fun SiteInfoSheet(controller: BrowserController) {
                 }
             }
         }
-        SettingAction("Clear this site's data", "Cookies and local storage for this origin", Icons.Default.Delete) { controller.clearCurrentSiteData() }
+        SettingAction("Clear this site's data", "Cookies and local storage for this origin", Icons.Default.Delete) { confirmClearSiteData = true }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Dialog.buttonGap, Alignment.End),
@@ -8730,6 +8936,29 @@ private fun SiteInfoSheet(controller: BrowserController) {
         ) {
             TextButton(onClick = { controller.sheet = MilaSheet.NONE }) { Text("Done") }
         }
+    }
+    if (confirmClearSiteData) {
+        MilaCompactDialog(
+            onDismissRequest = { confirmClearSiteData = false },
+            headerIcon = Icons.Default.Delete,
+            title = { Text("Clear site data?") },
+            text = {
+                Text(
+                    "Cookies, cache and website storage for this site in this profile will be cleared.",
+                    fontSize = MilaTokens.Type.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearSiteData = false
+                    controller.clearCurrentSiteData()
+                }) { Text("Clear data") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearSiteData = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -9033,6 +9262,13 @@ private fun settingIconFor(title: String): ImageVector {
     }
 }
 
+private fun paletteBrush(palette: MilaPalette): Brush = Brush.linearGradient(
+    listOf(
+        Color(palette.color.toInt()),
+        Color((palette.endColor ?: palette.color).toInt())
+    )
+)
+
 @Composable
 private fun SectionTitle(title: String) {
     val compact = LocalMilaCompactUi.current
@@ -9129,16 +9365,6 @@ private fun SettingSwitch(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                subtitle?.takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        it,
-                        fontSize = MilaTokens.Type.tiny,
-                        lineHeight = MilaTokens.Type.label,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
             MilaSwitchControl(checked = checked, onCheckedChange = null, enabled = enabled)
         }
@@ -9306,12 +9532,8 @@ private fun SettingActionHelpRow(
         horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)
     ) {
         MilaIconOrb(icon, tint = accent, size = MilaTokens.Space.dp27, iconSize = MilaTokens.Space.dp15)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp2)) {
-            Text(title, fontSize = MilaTokens.Type.label, fontWeight = FontWeight.Medium)
-            Text(helpText, fontSize = MilaTokens.Type.microPlus, lineHeight = MilaTokens.Type.caption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+        Text(title, modifier = Modifier.weight(1f), fontSize = MilaTokens.Type.label, fontWeight = FontWeight.Medium)
+        SettingHelpIcon(title, helpText, size = MilaTokens.Space.dp34)
         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
             tint = accent, modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17)))
     }
