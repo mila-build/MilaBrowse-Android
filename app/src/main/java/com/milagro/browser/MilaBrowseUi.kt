@@ -833,33 +833,25 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             modifier = hostModifier
         )
     }
-    val sheetScope = rememberCoroutineScope()
     var suppressToolsSheetReturn by remember { mutableStateOf(false) }
     val navigateFromToolsSheet: (MilaScreen) -> Unit = { destination ->
         suppressToolsSheetReturn = true
-        // Navigate on the same frame as the tap. The shared sheet host keeps the
-        // old sheet composed only for its exit motion; the action never waits for it.
+        // Controller navigation sets sheet = NONE. Let the single modal-sheet
+        // lifecycle effect run hide() once; calling it here as well retargeted
+        // the same sheet twice and produced a shrinking ghost sheet.
         controller.navigateToScreen(destination)
-        sheetScope.launch {
-            if (sheetState.isVisible) runCatching { sheetState.hide() }
-            suppressToolsSheetReturn = false
-        }
     }
     var previousSheet by remember { mutableStateOf(controller.sheet) }
     LaunchedEffect(controller.sheet) {
         val wasToolsSheet = previousSheet == MilaSheet.PROFILE_TOOLS ||
             previousSheet == MilaSheet.BROWSER_MENU
+        val suppressReturn = suppressToolsSheetReturn
+        suppressToolsSheetReturn = false
         previousSheet = controller.sheet
         // ModalBottomSheet keeps its state object after a swipe hides it. When
         // the shared Tools surface returns to Profiles, explicitly show that
         // same sheet again; otherwise the overlay stays invisibly dismissed.
-        if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES &&
-            !suppressToolsSheetReturn
-        ) {
-            // A swipe-dismiss callback can switch back to Profiles while the
-            // hide animation is still settling. Always retarget the same state
-            // to Expanded; guarding on isVisible races that in-flight animation
-            // and can leave the Profiles sheet half-dismissed or unresponsive.
+        if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES && !suppressReturn) {
             sheetState.show()
         }
     }
@@ -995,12 +987,18 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             } else {
                 MilaTokens.Space.dp0
             }
+            // The browser page handles IME inside its toolbar/New Tab surface. Keeping
+            // root IME padding off the WebView avoids resizing and relaying out heavy
+            // pages on every keyboard animation frame.
             val browserRootModifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(top = fallbackStatusBarPadding)
                 .navigationBarsPadding()
-                .imePadding()
+                .then(
+                    if (controller.screen == MilaScreen.BROWSER) Modifier
+                    else Modifier.imePadding()
+                )
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = browserRootModifier) {
                 // Keep BrowserScreen composed underneath app destinations so its
@@ -1426,49 +1424,19 @@ private fun OmniboxLoadingIndicator(
         }
         val fillWidth = (size.width * fraction).coerceIn(1f, size.width)
         val startX = if (indeterminate) (size.width - fillWidth) * travel else 0f
-        if (style == "Minimal") {
-            // Minimal: one thin accent line at the bottom of the omnibox.
-            val lineHeight = MilaTokens.Space.dp3.toPx().coerceAtMost(size.height)
-            val lineBrush = Brush.horizontalGradient(
-                colors = listOf(
-                    accent.copy(alpha = 0.45f),
-                    accent,
-                    accent.copy(alpha = 0.45f)
-                ),
-                startX = startX,
-                endX = (startX + fillWidth).coerceAtLeast(startX + 1f)
-            )
-            drawRoundRect(
-                brush = lineBrush,
-                topLeft = Offset(startX, size.height - lineHeight),
-                size = Size(fillWidth, lineHeight),
-                cornerRadius = CornerRadius(lineHeight / 2f)
-            )
-            return@Canvas
-        }
+        // Loading fill is always the expand-panel gradient. Accent/minimal
+        // variants were removed; style is accepted for call compatibility.
         val radius = CornerRadius(minOf(size.height / 2f, MilaTokens.Space.dp18.toPx()))
         drawRoundRect(color = trackColor,
             size = Size(size.width, size.height), cornerRadius = radius)
-        val fillBrush: Brush = if (style == "Mila accent") {
-            Brush.horizontalGradient(
-                colors = listOf(
-                    accent.copy(alpha = 0.20f),
-                    accent.copy(alpha = 0.38f),
-                    accent.copy(alpha = 0.20f)
-                ),
-                startX = startX,
-                endX = (startX + fillWidth).coerceAtLeast(startX + 1f)
-            )
-        } else {
-            Brush.horizontalGradient(
-                colors = listOf(
-                    Color(gradient.startColor.toInt()).copy(alpha = 0.36f),
-                    Color(gradient.endColor.toInt()).copy(alpha = 0.42f)
-                ),
-                startX = startX,
-                endX = (startX + fillWidth).coerceAtLeast(startX + 1f)
-            )
-        }
+        val fillBrush = Brush.horizontalGradient(
+            colors = listOf(
+                Color(gradient.startColor.toInt()).copy(alpha = 0.36f),
+                Color(gradient.endColor.toInt()).copy(alpha = 0.42f)
+            ),
+            startX = startX,
+            endX = (startX + fillWidth).coerceAtLeast(startX + 1f)
+        )
         drawRoundRect(brush = fillBrush, topLeft = Offset(startX, 0f),
             size = Size(fillWidth, size.height), cornerRadius = radius)
         if (!indeterminate && normalized < 0.995f) {
@@ -1520,8 +1488,20 @@ private fun BrowserScreen(controller: BrowserController) {
         if (tab == null || tab.url == "about:blank") addressEditing = false
     }
 
+    val latestAddressEditing = androidx.compose.runtime.rememberUpdatedState(addressEditing)
     DisposableEffect(controller) {
-        onDispose { controller.unbindWebViewHost() }
+        // A real page touch closes URL editing immediately, before WebView runs
+        // any long-press probe or navigation work.
+        controller.onPageTouch = {
+            if (latestAddressEditing.value) {
+                addressEditing = false
+                pageFocusManager.clearFocus()
+            }
+        }
+        onDispose {
+            controller.onPageTouch = null
+            controller.unbindWebViewHost()
+        }
     }
 
     LaunchedEffect(controller.screen, tab?.id) {
@@ -1635,7 +1615,10 @@ private fun BrowserScreen(controller: BrowserController) {
                 AddressToolbar(
                     controller = controller,
                     editingAddress = addressEditing,
-                    onEditingAddressChange = { addressEditing = it }
+                    onEditingAddressChange = { addressEditing = it },
+                    // Move only the bottom toolbar above the keyboard. The WebView
+                    // stays at full height behind the IME, like Chrome.
+                    modifier = Modifier.imePadding()
                 )
             }
         } else if (isBrowserScreen && !isNewTab && splitToolbar) {
@@ -1913,6 +1896,67 @@ private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
         }
     }
 }
+
+/**
+ * Single-line address field with horizontal text swiping. A normal EditText
+ * turns a horizontal drag into cursor/selection movement, which fights the user
+ * while editing a long URL. Here a horizontal drag scrolls the text instead.
+ */
+private class MilaAddressEditText(context: Context) : EditText(context) {
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
+    private var swipingText = false
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                lastX = event.x
+                swipingText = false
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - lastX
+                if (!swipingText) {
+                    val totalX = event.x - downX
+                    val totalY = event.y - downY
+                    if (kotlin.math.abs(totalX) > touchSlop &&
+                        kotlin.math.abs(totalX) > kotlin.math.abs(totalY) * 1.15f &&
+                        isCursorVisible
+                    ) {
+                        swipingText = true
+                        // Drop any selection created before the drag was recognized.
+                        if (selectionEnd != selectionStart) setSelection(selectionEnd)
+                    }
+                }
+                if (swipingText) {
+                    val textLayout = layout
+                    val lineWidth = if (textLayout != null && textLayout.lineCount > 0) {
+                        textLayout.getLineWidth(0)
+                    } else 0f
+                    val maxScroll = ((lineWidth -
+                        (width - compoundPaddingLeft - compoundPaddingRight)).coerceAtLeast(0f)).toInt()
+                    val nextScroll = (scrollX - dx.toInt()).coerceIn(0, maxScroll)
+                    scrollTo(nextScroll, 0)
+                    lastX = event.x
+                    return true
+                }
+                lastX = event.x
+            }
+            android.view.MotionEvent.ACTION_UP,
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                if (swipingText) {
+                    swipingText = false
+                    return true
+                }
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+}
+
 @Composable
 private fun AddressToolbarLoadingFill(
     controller: BrowserController,
@@ -1941,30 +1985,17 @@ private fun AddressToolbar(
     showNavigationActions: Boolean = true
 ) {
     val tab = controller.activeTab ?: return
-    var addressQuery by rememberSaveable(tab.id) { mutableStateOf("")}
+    // Kept in a State holder so typing recomposes only the suggestions popup and
+    // clear button, not the entire toolbar/AndroidView on every key.
+    val addressQueryState = remember(tab.id) { mutableStateOf("") }
     var searchEngineMenuExpanded by rememberSaveable(tab.id) { mutableStateOf(false) }
-    val suggestions = if (editingAddress && controller.addressSuggestionsEnabled) {
-        buildList {
-            controller.localOmniboxSuggestions(addressQuery).forEach(::add)
-            addressQuery.trim().takeIf { it.isNotBlank() }?.let { query ->
-                add(
-                    0,
-                    MilaOmniboxSuggestion(
-                        title = "Search with ${controller.searchEngine}",
-                        url = query,
-                        source = "Search"
-                    )
-                )
-            }
-        }
-    } else emptyList()
     val focusManager = LocalFocusManager.current
     val addressDisplayText = toolbarAddressDisplayText(tab, controller.addressDisplayMode)
     val context = LocalContext.current
     val addressTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val addressHintColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     val addressInput = remember(tab.id) {
-        EditText(context).apply {
+        MilaAddressEditText(context).apply {
             setSingleLine(true)
             setHorizontallyScrolling(true)
             inputType = InputType.TYPE_CLASS_TEXT or
@@ -2022,7 +2053,7 @@ private fun AddressToolbar(
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) { addressQuery = s?.toString().orEmpty() }
+            override fun afterTextChanged(s: Editable?) { addressQueryState.value = s?.toString().orEmpty() }
         }
         addressInput.addTextChangedListener(watcher)
         onDispose { addressInput.removeTextChangedListener(watcher) }
@@ -2041,7 +2072,7 @@ private fun AddressToolbar(
             if (existing != null) controller.selectTab(existing.id) else controller.navigate(suggestion.url)
         }
         exitAddressEditing()
-        addressQuery = ""
+        addressQueryState.value = ""
     }
     val beginAddressEditing = {
         if (!editingAddress && !addressEditRequestPending) {
@@ -2059,14 +2090,14 @@ private fun AddressToolbar(
             val input = addressInput.text.toString()
             if (input.isNotBlank()) controller.navigate(input)
             exitAddressEditing()
-            addressQuery = ""
+            addressQueryState.value = ""
         }
     }
     val latestBeginAddressEditing = rememberUpdatedState(beginAddressEditing)
     val latestSubmitAddress = rememberUpdatedState(submitAddress)
     BackHandler(enabled = editingAddress) {
         exitAddressEditing()
-        addressQuery = ""
+        addressQueryState.value = ""
     }
 
     val compactToolbar = controller.activeToolbarDensity == "Compact"
@@ -2254,23 +2285,14 @@ private fun AddressToolbar(
                                 }
                             )
 
-                            if (editingAddress && addressQuery.isNotBlank()) {
-                                IconButton(
-                                    onClick = {
+                            if (editingAddress) {
+                                OmniboxClearButton(
+                                    queryState = addressQueryState,
+                                    onClear = {
                                         addressInput.text.clear()
                                         addressInput.requestFocus()
-                                    },
-                                    modifier = Modifier.size(MilaTokens.Space.dp30).semantics {
-                                        contentDescription = "Clear address text"
                                     }
-                                ) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp15))
-                                    )
-                                }
+                                )
                             }
                             if (editingAddress) {
                                 IconButton(
@@ -2372,63 +2394,146 @@ private fun AddressToolbar(
             }
         }
         }
-        if (editingAddress && suggestions.isNotEmpty() && toolbarWidthPx > 0) {
-            Popup(
-                popupPositionProvider = suggestionsPositionProvider,
-                properties = PopupProperties(
-                    focusable = false,
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = false
-                )
+        OmniboxSuggestionsPopup(
+            controller = controller,
+            editingAddress = editingAddress,
+            queryState = addressQueryState,
+            toolbarWidthPx = toolbarWidthPx,
+            toolbarDensity = toolbarDensity,
+            positionProvider = suggestionsPositionProvider,
+            toolbarBorderBrush = toolbarBorderBrush,
+            toolbarSurfaceBrush = toolbarSurfaceBrush,
+            onChoose = chooseSuggestion
+        )
+    }
+}
+
+@Composable
+private fun OmniboxClearButton(
+    queryState: androidx.compose.runtime.State<String>,
+    onClear: () -> Unit
+) {
+    if (queryState.value.isBlank()) return
+    IconButton(
+        onClick = onClear,
+        modifier = Modifier.size(MilaTokens.Space.dp30).semantics {
+            contentDescription = "Clear address text"
+        }
+    ) {
+        Icon(
+            Icons.Default.Close,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp15))
+        )
+    }
+}
+
+@Composable
+private fun OmniboxSuggestionsPopup(
+    controller: BrowserController,
+    editingAddress: Boolean,
+    queryState: androidx.compose.runtime.State<String>,
+    toolbarWidthPx: Int,
+    toolbarDensity: androidx.compose.ui.unit.Density,
+    positionProvider: PopupPositionProvider,
+    toolbarBorderBrush: Brush,
+    toolbarSurfaceBrush: Brush,
+    onChoose: (MilaOmniboxSuggestion) -> Unit
+) {
+    val query = queryState.value
+    val suggestions = remember(
+        query,
+        editingAddress,
+        controller.addressSuggestionsEnabled,
+        controller.searchEngine,
+        controller.activeProfileId
+    ) {
+        if (!editingAddress || !controller.addressSuggestionsEnabled || query.isBlank()) {
+            emptyList()
+        } else {
+            buildList {
+                controller.localOmniboxSuggestions(query).forEach(::add)
+                val trimmed = query.trim()
+                if (trimmed.isNotBlank()) {
+                    add(
+                        0,
+                        MilaOmniboxSuggestion(
+                            title = trimmed,
+                            url = trimmed,
+                            source = "Search",
+                            subtitle = "Search with ${controller.searchEngine}"
+                        )
+                    )
+                }
+            }
+        }
+    }
+    if (!editingAddress || suggestions.isEmpty() || toolbarWidthPx <= 0) return
+    Popup(
+        popupPositionProvider = positionProvider,
+        properties = PopupProperties(
+            focusable = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        )
+    ) {
+        Surface(
+            modifier = Modifier.width(with(toolbarDensity) { toolbarWidthPx.toDp() }),
+            shape = milaCorner(MilaTokens.Space.dp22),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.99f),
+            shadowElevation = MilaTokens.Space.dp3,
+            border = androidx.compose.foundation.BorderStroke(MilaTokens.Space.dp0_8, toolbarBorderBrush)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().background(toolbarSurfaceBrush)
+                    .heightIn(max = MilaTokens.Space.dp280)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = MilaTokens.Space.dp6, vertical = MilaTokens.Space.dp6)
             ) {
-                Surface(
-                    modifier = Modifier.width(with(toolbarDensity) { toolbarWidthPx.toDp() }),
-                    shape = milaCorner(MilaTokens.Space.dp22),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.99f),
-                    shadowElevation = MilaTokens.Space.dp3,
-                    border = androidx.compose.foundation.BorderStroke(MilaTokens.Space.dp0_8, toolbarBorderBrush)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().background(toolbarSurfaceBrush)
-                            .heightIn(max = MilaTokens.Space.dp280)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = MilaTokens.Space.dp6, vertical = MilaTokens.Space.dp6)
+                suggestions.forEach { suggestion ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(milaCorner(MilaTokens.Space.dp14))
+                            .clickable { onChoose(suggestion) }
+                            .padding(horizontal = MilaTokens.Space.dp10, vertical = MilaTokens.Space.dp9),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp9)
                     ) {
-                        suggestions.forEach { suggestion ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(milaCorner(MilaTokens.Space.dp14))
-                                    .clickable { chooseSuggestion(suggestion) }
-                                    .padding(horizontal = MilaTokens.Space.dp10, vertical = MilaTokens.Space.dp9),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp9)
-                            ) {
-                                when (suggestion.source) {
-                                    "Search" -> SearchEngineMark(controller.searchEngine)
-                                    "Bookmark" -> Icon(
-                                        Icons.Default.BookmarkBorder,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17))
-                                    )
-                                    "Open tab" -> Icon(
-                                        Icons.Default.Tab,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17))
-                                    )
-                                    else -> Icon(
-                                        Icons.Default.History,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17))
-                                    )
-                                }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp1)) {
-                                    Text(suggestion.title, fontSize = MilaTokens.Type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(suggestion.url, fontSize = MilaTokens.Type.caption, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
+                        when (suggestion.source) {
+                            "Search" -> SearchEngineMark(controller.searchEngine)
+                            "Bookmark" -> Icon(
+                                Icons.Default.BookmarkBorder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17))
+                            )
+                            "Open tab" -> Icon(
+                                Icons.Default.Tab,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17))
+                            )
+                            else -> Icon(
+                                Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17))
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp1)) {
+                            Text(
+                                suggestion.title,
+                                fontSize = MilaTokens.Type.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                suggestion.subtitle.ifBlank { suggestion.source },
+                                fontSize = MilaTokens.Type.caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -3469,38 +3574,20 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Omnibox loading fill",
+                            "Omnibox gradient",
                             fontSize = MilaTokens.Type.tiny,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
-                            if (controller.profileDraftOmniboxLoadingStyle == "Pill gradient") {
-                                "Pill gradient · ${milaGradients[controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)].name}"
-                            } else {
-                                controller.profileDraftOmniboxLoadingStyle
-                            },
+                            milaGradients[controller.profileDraftToolbarGradientIndex.coerceIn(0, milaGradients.lastIndex)].name,
                             fontSize = MilaTokens.Type.microPlus,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                     }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        pageLoadingStyleOptions.forEach { style ->
-                            FilterChip(
-                                selected = controller.profileDraftOmniboxLoadingStyle == style,
-                                onClick = { controller.profileDraftOmniboxLoadingStyle = style },
-                                label = { Text(style, fontSize = MilaTokens.Type.microPlus, maxLines = 1) },
-                                modifier = Modifier.height(MilaTokens.Space.dp27)
-                            )
-                        }
-                    }
-                    if (controller.profileDraftOmniboxLoadingStyle == "Pill gradient") milaGradients.chunked(7).forEachIndexed { rowIndex, rowGradients ->
+                    milaGradients.chunked(7).forEachIndexed { rowIndex, rowGradients ->
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -7101,7 +7188,15 @@ private fun ProfilesSheet(controller: BrowserController, fullScreen: Boolean = f
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var showRecentlyClosed by rememberSaveable { mutableStateOf(false) }
     val recentListTransition = remember { Animatable(1f) }
+    var recentListTransitionReady by remember { mutableStateOf(false) }
     LaunchedEffect(showRecentlyClosed) {
+        if (!recentListTransitionReady) {
+            recentListTransitionReady = true
+            recentListTransition.snapTo(1f)
+            return@LaunchedEffect
+        }
+        // Animate only after the user toggles the recent list. Running this on
+        // first composition made the whole tab grid start faded and scaled.
         recentListTransition.snapTo(0f)
         recentListTransition.animateTo(
             targetValue = 1f,
@@ -8038,8 +8133,24 @@ private fun SharedSheetContent(
     // Material's own sheet back handler drives predictive-back close animations;
     // onDismissRequest runs the controller cleanup for the dismissed sheet.
     val animationsEnabled = LocalMilaAnimationsEnabled.current
+    // Keep the last visible sheet content mounted while the modal sheet plays
+    // its own hide animation. Retargeting to NONE rendered an empty frame that
+    // looked like a second, shrinking sheet after Tools navigation.
+    var sheetContent by remember {
+        mutableStateOf(
+            controller.sheet.takeIf {
+                it != MilaSheet.NONE && it != MilaSheet.PAGE_CONTEXT_MENU
+            } ?: MilaSheet.PROFILES
+        )
+    }
+    LaunchedEffect(controller.sheet) {
+        val next = controller.sheet
+        if (next != MilaSheet.NONE && next != MilaSheet.PAGE_CONTEXT_MENU) {
+            sheetContent = next
+        }
+    }
     AnimatedContent(
-        targetState = controller.sheet,
+        targetState = sheetContent,
         transitionSpec = {
             if (animationsEnabled) {
                 val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(180)

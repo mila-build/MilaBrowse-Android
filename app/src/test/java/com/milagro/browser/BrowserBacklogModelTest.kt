@@ -629,13 +629,13 @@ class BrowserBacklogModelTest {
     }
 
     @Test
-    fun omniboxPageLoadingStyleOptionsDefaultToPillGradientAndRejectUnknownValues() {
+    fun omniboxPageLoadingStyleIsAlwaysGradientAndMigratesLegacyValues() {
         assertEquals("Pill gradient", DEFAULT_PAGE_LOADING_STYLE)
-        assertEquals(listOf("Pill gradient", "Mila accent", "Minimal"), pageLoadingStyleOptions)
+        assertEquals(listOf("Pill gradient"), pageLoadingStyleOptions)
         assertEquals("Pill gradient", normalizePageLoadingStyle(null))
         assertEquals("Pill gradient", normalizePageLoadingStyle("Google shapes"))
-        assertEquals("Mila accent", normalizePageLoadingStyle("Mila accent"))
-        assertEquals("Minimal", normalizePageLoadingStyle("Minimal"))
+        assertEquals("Pill gradient", normalizePageLoadingStyle("Mila accent"))
+        assertEquals("Pill gradient", normalizePageLoadingStyle("Minimal"))
         assertEquals("Pill gradient", normalizePageLoadingStyle("unknown"))
         assertTrue(DEFAULT_TAB_GROUP_OMNIBOX_ENABLED)
     }

@@ -70,9 +70,9 @@ class MilaPullRefreshDragStateTest {
     }
 
     @Test
-    fun expressiveRefreshThresholdMatchesMaterialThreeAcrossDensities() {
-        assertEquals(80f, milaPullRefreshThresholdPx(1f), 0f)
-        assertEquals(220f, milaPullRefreshThresholdPx(2.75f), 0f)
+    fun expressiveRefreshThresholdUsesChromeStyle64DpAcrossDensities() {
+        assertEquals(64f, milaPullRefreshThresholdPx(1f), 0f)
+        assertEquals(176f, milaPullRefreshThresholdPx(2.75f), 0f)
     }
 
     @Test
@@ -125,7 +125,7 @@ class MilaPullRefreshDragStateTest {
     @Test
     fun refreshRequiresClearVerticalDominanceNotADiagonalSwipe() {
         assertTrue(shouldInterceptMilaPullRefresh(true, false, false, 20f, 50f, 8f))
-        assertFalse(shouldInterceptMilaPullRefresh(true, false, false, 30f, 50f, 8f))
+        assertTrue(shouldInterceptMilaPullRefresh(true, false, false, 30f, 50f, 8f))
         assertFalse(shouldInterceptMilaPullRefresh(true, false, false, 50f, 50f, 8f))
         assertFalse(shouldInterceptMilaPullRefresh(true, false, false, 70f, 20f, 8f))
         assertFalse(shouldInterceptMilaPullRefresh(true, false, false, 0f, -40f, 8f))

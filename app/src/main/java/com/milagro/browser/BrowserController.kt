@@ -99,6 +99,8 @@ private const val MAX_PRIVATE_DOWNLOAD_CONCURRENCY = 3
 private const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
 private const val TAB_PERSIST_DEBOUNCE_MILLIS = 160L
 private const val CHROME_PULL_TO_REFRESH_SCROLL_COOL_OFF_MILLIS = 180L
+private const val PAGE_REFRESH_STUCK_GUARD_MILLIS = 15_000L
+private const val PAGE_LOAD_WATCHDOG_MILLIS = 22_000L
 private data class PendingBrowserUndo(
     val message: String,
     val undo: () -> Unit,
@@ -259,8 +261,12 @@ class BrowserController(
     private val webViews = LinkedHashMap<String, WebView>()
     private val pausedWebViewIds = mutableSetOf<String>()
     private val refreshingPageTabIds = mutableSetOf<String>()
+    private val pageLoadWatchdogs = mutableMapOf<String, Runnable>()
+    private val lastKnownScrollY = mutableMapOf<String, Int>()
     private val rendererCrashTimestamps = mutableMapOf<String, MutableList<Long>>()
     private val rendererCrashStoppedTabs = mutableSetOf<String>()
+    /** UI hook used to close the omnibox editor when the page receives a touch. */
+    var onPageTouch: (() -> Unit)? = null
     private val receivedPageFavicons = mutableMapOf<String, Bitmap>()
     var pageFaviconRevision by mutableIntStateOf(0)
         private set
@@ -408,14 +414,60 @@ class BrowserController(
     }
 
     private fun schedulePageRefreshStuckGuard(tabId: String) {
-        ioScope.launch {
-            delay(15_000L)
+        webViewUpdateHandler.postDelayed({
             if (tabId in refreshingPageTabIds) {
-                refreshingPageTabIds.remove(tabId)
-                syncPageRefreshActive()
-                if (pullRefreshTabId == tabId) pullRefreshTabId = null
+                removingPageRefreshState(tabId)
+            }
+        }, PAGE_REFRESH_STUCK_GUARD_MILLIS)
+    }
+
+    private fun removingPageRefreshState(tabId: String) {
+        refreshingPageTabIds.remove(tabId)
+        syncPageRefreshActive()
+        if (pullRefreshTabId == tabId) pullRefreshTabId = null
+    }
+
+    private fun cancelPageLoadWatchdog(tabId: String) {
+        pageLoadWatchdogs.remove(tabId)?.let(webViewUpdateHandler::removeCallbacks)
+    }
+
+    /**
+     * Bound every main-frame navigation. A dead or stalled page can otherwise
+     * leave loading state and pull-to-refresh alive forever. The watchdog runs
+     * on the main thread, stops the renderer, and presents Mila's retry page.
+     */
+    private fun schedulePageLoadWatchdog(
+        tabId: String,
+        view: WebView,
+        delayMillis: Long = PAGE_LOAD_WATCHDOG_MILLIS
+    ) {
+        cancelPageLoadWatchdog(tabId)
+        lateinit var runnable: Runnable
+        runnable = Runnable {
+            if (pageLoadWatchdogs[tabId] !== runnable) return@Runnable
+            pageLoadWatchdogs.remove(tabId)
+            if (activity.isFinishing || activity.isDestroyed) return@Runnable
+            if (webViews[tabId] !== view) return@Runnable
+            val tab = tabs.firstOrNull { it.id == tabId } ?: return@Runnable
+            if (!tab.loading) return@Runnable
+            runCatching { view.stopLoading() }
+            removingPageRefreshState(tabId)
+            failedMainFrameLoads[tabId] = true
+            setTabPageProgress(tabId, 0)
+            updateTab(tabId) {
+                it.copy(
+                    loading = false,
+                    progress = 0,
+                    errorMessage = if (isHttpOrHttpsUrl(tab.url)) {
+                        "net::ERR_TIMED_OUT"
+                    } else {
+                        "The page took too long to load"
+                    }
+                )
             }
         }
+        pageLoadWatchdogs[tabId] = runnable
+        webViewUpdateHandler.postDelayed(runnable, delayMillis)
     }
     var toolbarGradientIndex by mutableIntStateOf(0)
     var toolbarShowBack by mutableStateOf(false)
@@ -824,24 +876,12 @@ class BrowserController(
             if (!activityResumed || webViews[tabId] !== view || activeTabId != tabId) return@post
             // Resume the same renderer/document after returning from another app.
             // Never reload here: history, scroll position and form state stay intact.
+            // Do not wait on postVisualStateCallback: that synchronously waits for
+            // the renderer and is a known freeze source on heavy pages.
             view.invalidate()
             view.postInvalidateOnAnimation()
-            view.postVisualStateCallback(
-                android.os.SystemClock.uptimeMillis(),
-                object : WebView.VisualStateCallback() {
-                    override fun onComplete(requestId: Long) {
-                        if (!activityResumed || webViews[tabId] !== view || activeTabId != tabId) return
-                        view.sendAccessibilityEvent(
-                            android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-                        )
-                        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                            Log.d(
-                                "MilaBrowseWebView",
-                                "ACTIVITY_RETURN_VISUAL_STATE_READY tab=$tabId url=${view.url} size=${view.width}x${view.height}"
-                            )
-                        }
-                    }
-                }
+            view.sendAccessibilityEvent(
+                android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             )
         }
     }
@@ -2035,12 +2075,9 @@ class BrowserController(
             tabVisitHistory.clear()
             tabVisitHistory.addAll(updatedHistory)
         }
-        // Capture the outgoing page once, before selection changes. It runs
-        // asynchronously and the switch itself never waits for the capture.
-        if (tabId != activeTabId) {
-            if (activeTabId.isNotBlank()) previewCaptureOutgoingTabs.add(activeTabId)
-            requestActiveTabPreviewCapture(allowWhileSheetOpen = true)
-        }
+        // Switching tabs is a visibility-only operation. Do not run PixelCopy
+        // or thumbnail decoding on the selection path; the cached preview stays
+        // visible and a new one is captured after the page settles.
         // Chromium can change the address without a full navigation callback
         // (for example history.replaceState(), hash routes and SPA routing).
         // Capture the live URL/title for the toolbar, but never reload the document.
@@ -2123,10 +2160,27 @@ class BrowserController(
         previewCaptureJobs.remove(tabId)?.cancel()
         val previousPreview = tab.thumbnailPath?.let(::File)
         val closingWebView = webViews[tabId]
-        val captureRecentlyClosedState = !privateMode &&
-            tab.url != "about:blank" && closingWebView != null
-        if (!privateMode && tab.url != "about:blank") {
+        // Prefer the live document URL/title when a page redirected or updated
+        // its SPA route after the tab record was last written.
+        val liveUrl = closingWebView?.url
+            ?.takeIf { it.isNotBlank() && it != "about:blank" }
+        // tab.url is updated on navigation start and SPA route changes, so it is
+        // the user-visible address. Fall back to the live document only when the
+        // tab record has no HTTP(S) URL yet.
+        val recentUrl = tab.url.takeIf { isHttpOrHttpsUrl(it) } ?: liveUrl ?: tab.url
+        val recentTitle = closingWebView?.title
+            ?.takeIf { it.isNotBlank() && it != recentUrl }
+            ?: tab.title
+        // Only HTTP(S) pages can be restored in the recent list; keeping the same
+        // predicate for recording, persistence and loading prevents entries that
+        // silently disappear after an app restart.
+        val hasClosedPage = isHttpOrHttpsUrl(recentUrl)
+        val captureRecentlyClosedState = !privateMode && hasClosedPage &&
+            closingWebView != null
+        if (!privateMode && hasClosedPage) {
             recentlyClosedTabs.add(0, tab.copy(
+                url = recentUrl,
+                title = recentTitle,
                 thumbnailPath = null,
                 loading = false,
                 canGoBack = false,
@@ -2377,12 +2431,8 @@ class BrowserController(
         if (privateMode) return
         val switchingProfile = profileId != activeProfileId
         if (switchingProfile) rememberCurrentTabForBack()
-        // Capture the outgoing profile's visible page asynchronously before
-        // switching, so its tab card is up to date when the user returns.
-        if (switchingProfile) {
-            if (activeTabId.isNotBlank()) previewCaptureOutgoingTabs.add(activeTabId)
-            requestActiveTabPreviewCapture(allowWhileSheetOpen = true)
-        }
+        // A profile switch must stay lightweight: no screenshot capture and no
+        // page reload. Each profile keeps its live WebView/document in memory.
         val targetProfile = profiles.firstOrNull { it.id == profileId } ?: return
         if (!canOpenIsolatedProfile(targetProfile, profileIsolationAvailable)) {
             toastText = "This Android System WebView cannot open isolated profiles. Update WebView and try again."
@@ -2802,6 +2852,7 @@ class BrowserController(
         stoppedPendingNavigationTabIds.add(tab.id)
         pendingWebViewLoads.remove(tab.id)
         pendingDoNotTrackNavigationUrls.remove(tab.id)
+        cancelPageLoadWatchdog(tab.id)
         if (pullRefreshTabId == tab.id) pullRefreshTabId = null
         refreshingPageTabIds.remove(tab.id)
         syncPageRefreshActive()
@@ -2888,21 +2939,19 @@ class BrowserController(
     fun canActiveWebViewScrollUp(): Boolean {
         val tab = activeTab ?: return true
         if (pageRefreshActive) return true
-        val view = webViews[tab.id] ?: return true
-        val javascriptEnabled = runCatching { view.settings.javaScriptEnabled }.getOrDefault(false)
-        // Native WebView scroll state decides the first-frame answer, like Chrome's
-    // SwipeRefreshLayout. The JS boundary report only narrows the window
-    // when it has already answered; until then the native viewport is the
-    // authoritative boundary.
-        val nativeCanScrollUp = view.canScrollVertically(-1)
+        if (webViews[tab.id] == null) return true
+        // Never call WebView.canScrollVertically() on every touch MOVE. It crosses
+        // the renderer boundary on some providers and stalls gesture handling.
+        // The WebView scroll listener keeps this value fresh without IPC.
+        val pageCanScrollUp = (lastKnownScrollY[tab.id] ?: 0) > 0
         val probe = pullRefreshPageProbes[tab.id]
         val lastScrollAt = lastPageScrollAt[tab.id]
         val recentlyConsumedScroll = lastScrollAt != null &&
             android.os.SystemClock.uptimeMillis() - lastScrollAt <
                 CHROME_PULL_TO_REFRESH_SCROLL_COOL_OFF_MILLIS
         return shouldBlockMilaPullRefresh(
-            childCanScrollUp = nativeCanScrollUp,
-            javascriptEnabled = javascriptEnabled,
+            childCanScrollUp = pageCanScrollUp,
+            javascriptEnabled = websiteJavaScriptEnabled,
             pageProbeAvailable = probe != null,
             pageAllowsRefresh = probe?.blocksRefresh() == false,
             recentPageScroll = recentlyConsumedScroll
@@ -2910,7 +2959,12 @@ class BrowserController(
     }
 
     fun resetActivePullRefreshProbe() {
-        activeTabId.takeIf { it.isNotBlank() }?.let { pullRefreshPageProbes[it]?.resetForTouchStart() }
+        activeTabId.takeIf { it.isNotBlank() }?.let { tabId ->
+            pullRefreshPageProbes[tabId]?.resetForTouchStart()
+            // A fresh gesture may start pulling again even after the previous
+            // scroll cooldown. Only scrolls during this gesture should block it.
+            lastPageScrollAt.remove(tabId)
+        }
     }
 
     private fun configurePullRefreshProbe(tabId: String, view: WebView) {
@@ -2934,19 +2988,41 @@ class BrowserController(
         if (view != null) runCatching { view.removeJavascriptInterface("MilaPullRefreshProbe") }
     }
 
+    /** Unified entry point for the toolbar button, menu, shortcut and pull gesture. */
     fun reload() {
         val tab = activeTab ?: return
+        performPageRefresh(tab, fromPullGesture = false)
+    }
+
+    /** Only a user-initiated edge pull owns the expressive refresh morph. */
+    fun pullToRefresh(): Boolean {
+        val tab = activeTab ?: return false
+        if (tab.url == "about:blank" || tab.url.isBlank()) return false
+        if (pageRefreshActive && pullRefreshTabId != tab.id) return false
+        val hadActivePull = pullRefreshTabId == tab.id
+        pullRefreshTabId = tab.id
+        val accepted = performPageRefresh(tab, fromPullGesture = true)
+        if (!accepted && !hadActivePull && pullRefreshTabId == tab.id) {
+            pullRefreshTabId = null
+        }
+        return accepted
+    }
+
+    private fun performPageRefresh(tab: BrowserTab, fromPullGesture: Boolean): Boolean {
         rendererCrashStoppedTabs.remove(tab.id)
         rendererCrashTimestamps.remove(tab.id)
         val wasStoppedBeforeCommit = stoppedPendingNavigationTabIds.remove(tab.id)
-        if (tab.id in refreshingPageTabIds) return
         val view = webViews[tab.id]
+        cancelPageLoadWatchdog(tab.id)
         if (view != null) {
+            // Restart even when another refresh was already running. The previous
+            // guard did an early return and left pull-refresh visually dead.
+            refreshingPageTabIds.add(tab.id)
+            syncPageRefreshActive()
+            schedulePageRefreshStuckGuard(tab.id)
             if (shouldLoadStoppedPendingNavigation(wasStoppedBeforeCommit, view.url, tab.url)) {
                 // This WebView exists but never committed the requested URL.
                 // Queue the original URL instead of reloading its about:blank page.
-                refreshingPageTabIds.remove(tab.id)
-                syncPageRefreshActive()
                 setTabPageProgress(tab.id, 0)
                 updateTab(tab.id) {
                     it.copy(
@@ -2957,53 +3033,52 @@ class BrowserController(
                     )
                 }
                 loadUrlWhenAttached(tab.id, view, tab.url)
+                schedulePageLoadWatchdog(tab.id, view)
             } else {
-                refreshingPageTabIds.add(tab.id)
-                syncPageRefreshActive()
-                schedulePageRefreshStuckGuard(tab.id)
+                setTabPageProgress(tab.id, 5)
                 updateTab(tab.id) {
                     it.copy(
+                        loading = true,
+                        progress = 5,
                         errorMessage = it.errorMessage
                             ?.takeIf { message -> message.startsWith("net::") }
                     )
                 }
-                view.reload()
+                runCatching { view.reload() }.onFailure { error ->
+                    cancelPageLoadWatchdog(tab.id)
+                    removingPageRefreshState(tab.id)
+                    updateTab(tab.id) {
+                        it.copy(
+                            loading = false,
+                            progress = 0,
+                            errorMessage = error.message ?: "This page could not be refreshed"
+                        )
+                    }
+                }
+                schedulePageLoadWatchdog(tab.id, view)
             }
-        } else {
-            // There is no live renderer to keep the swipe spinner attached to.
-            // Let the normal tab loading indicator represent WebView recreation.
-            refreshingPageTabIds.remove(tab.id)
-            syncPageRefreshActive()
-            setTabPageProgress(tab.id, 0)
-            updateTab(tab.id) {
-                it.copy(
-                    loading = true,
-                    progress = 0,
-                    errorMessage = it.errorMessage
-                        ?.takeIf { message -> message.startsWith("net::") },
-                    webViewGeneration = it.webViewGeneration + 1
-                )
-            }
-            // The stable FrameLayout host observes the new generation and creates a
-            // replacement renderer without replacing the host or any other live tab.
-            sheet = MilaSheet.NONE
-            screen = MilaScreen.BROWSER
+            return true
         }
-    }
-
-    /** Only a user-initiated edge pull owns the expressive refresh morph. */
-    fun pullToRefresh(): Boolean {
-        val tab = activeTab ?: return false
-        if (tab.url == "about:blank" || pageRefreshActive || tab.id in refreshingPageTabIds) {
-            return false
+        // There is no live renderer to keep the swipe spinner attached to.
+        // Let the normal tab loading indicator represent WebView recreation.
+        refreshingPageTabIds.remove(tab.id)
+        syncPageRefreshActive()
+        if (fromPullGesture && pullRefreshTabId == tab.id) pullRefreshTabId = null
+        setTabPageProgress(tab.id, 0)
+        updateTab(tab.id) {
+            it.copy(
+                loading = true,
+                progress = 0,
+                errorMessage = it.errorMessage
+                    ?.takeIf { message -> message.startsWith("net::") },
+                webViewGeneration = it.webViewGeneration + 1
+            )
         }
-        pullRefreshTabId = tab.id
-        reload()
-        val accepted = tab.id in refreshingPageTabIds
-        if (!accepted && pullRefreshTabId == tab.id) {
-            pullRefreshTabId = null
-        }
-        return accepted
+        // The stable FrameLayout host observes the new generation and creates a
+        // replacement renderer without replacing the host or any other live tab.
+        sheet = MilaSheet.NONE
+        screen = MilaScreen.BROWSER
+        return false
     }
 
     fun goHome() {
@@ -3246,7 +3321,9 @@ class BrowserController(
             try {
                 val requestHeaders = doNotTrackRequestHeaders(doNotTrackEnabled, url)
                 if (requestHeaders.isEmpty()) view.loadUrl(url) else view.loadUrl(url, requestHeaders)
+                schedulePageLoadWatchdog(tabId, view)
             } catch (error: Throwable) {
+                cancelPageLoadWatchdog(tabId)
                 updateTab(tabId) {
                     it.copy(
                         loading = false,
@@ -3365,6 +3442,7 @@ class BrowserController(
             pauseWebViewRenderer(tabId, view)
         }
 
+        var deferredOutgoingCleanup: (() -> Unit)? = null
         if (hostChanged) {
             // A host recreation is rare (Activity/window lifecycle). Reconcile all
             // retained views once; ordinary tab and profile switches remain O(1).
@@ -3376,18 +3454,54 @@ class BrowserController(
         } else if (previousSelectedTabId.isNotBlank() &&
             previousSelectedTabId != resolvedSelectedId
         ) {
-            // All other inactive WebViews were already detached and paused by the
-            // previous selection. Only the outgoing renderer needs deactivation.
-            webViews[previousSelectedTabId]?.let {
-                deactivateRetainedWebView(previousSelectedTabId, it)
+            val outgoingView = webViews[previousSelectedTabId]
+            val incomingExisting = resolvedTab?.let { webViews[it.id] }
+            val canCrossFade = outgoingView != null && incomingExisting != null &&
+                currentScreen == MilaScreen.BROWSER && resolvedTab != null &&
+                incomingExisting.parent !== host &&
+                pendingRecentlyClosedRestoreTabIds.values.none { it == resolvedTab.id } &&
+                resolvedTab.id !in pendingRecentlyClosedRestoreLoadIds &&
+                resolvedTab.id !in rendererCrashStoppedTabs &&
+                shouldMaterializeWebViewForTab(true, resolvedTab.isPopup, resolvedTab.url)
+            if (canCrossFade) {
+                // Keep the outgoing document visible underneath while the incoming
+                // live WebView fades in. Removing the old view first exposed the
+                // background for a frame and looked like a reload/flash on profile
+                // and tab switches.
+                deferredOutgoingCleanup = {
+                    deactivateRetainedWebView(previousSelectedTabId, outgoingView!!)
+                }
+            } else {
+                outgoingView?.let {
+                    deactivateRetainedWebView(previousSelectedTabId, it)
+                }
             }
         }
+        fun flushDeferredOutgoingCleanup() {
+            deferredOutgoingCleanup?.invoke()
+            deferredOutgoingCleanup = null
+        }
 
-        if (currentScreen != MilaScreen.BROWSER) return
-        val tab = resolvedTab ?: return
-        if (pendingRecentlyClosedRestoreTabIds.values.any { it == tab.id }) return
-        if (tab.id in pendingRecentlyClosedRestoreLoadIds) return
-        if (tab.id in rendererCrashStoppedTabs) return
+        if (currentScreen != MilaScreen.BROWSER) {
+            flushDeferredOutgoingCleanup()
+            return
+        }
+        val tab = resolvedTab ?: run {
+            flushDeferredOutgoingCleanup()
+            return
+        }
+        if (pendingRecentlyClosedRestoreTabIds.values.any { it == tab.id }) {
+            flushDeferredOutgoingCleanup()
+            return
+        }
+        if (tab.id in pendingRecentlyClosedRestoreLoadIds) {
+            flushDeferredOutgoingCleanup()
+            return
+        }
+        if (tab.id in rendererCrashStoppedTabs) {
+            flushDeferredOutgoingCleanup()
+            return
+        }
 
         val existing = webViews[tab.id]
         if (!shouldMaterializeWebViewForTab(
@@ -3395,9 +3509,13 @@ class BrowserController(
                 isPopup = tab.isPopup,
                 url = tab.url
             )
-        ) return
+        ) {
+            flushDeferredOutgoingCleanup()
+            return
+        }
 
         if (existing == null) {
+            flushDeferredOutgoingCleanup()
             if (pendingWebViewMaterializations.add(tab.id)) {
                 host.postOnAnimation {
                     pendingWebViewMaterializations.remove(tab.id)
@@ -3433,7 +3551,8 @@ class BrowserController(
             return
         }
 
-        if (existing.parent !== host) {
+        val attachedFresh = existing.parent !== host
+        if (attachedFresh) {
             (existing.parent as? ViewGroup)?.removeView(existing)
             host.addView(
                 existing,
@@ -3450,9 +3569,24 @@ class BrowserController(
         existing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         if (activityResumed) resumeWebViewRenderer(tab.id, existing)
         existing.bringToFront()
-
-        // Switching tabs changes visibility only. Do not translate, fade,
-        // detach or reload an already-live document to manufacture motion.
+        if (attachedFresh && deferredOutgoingCleanup != null) {
+            if (reducedMotionEnabled) {
+                existing.alpha = 1f
+                flushDeferredOutgoingCleanup()
+            } else {
+                existing.alpha = 0f
+                existing.animate().cancel()
+                existing.animate()
+                    .alpha(1f)
+                    .setDuration(150L)
+                    .withEndAction { flushDeferredOutgoingCleanup() }
+                    .start()
+                host.postDelayed({ flushDeferredOutgoingCleanup() }, 190L)
+            }
+        } else {
+            existing.alpha = 1f
+            flushDeferredOutgoingCleanup()
+        }
 
         existing.invalidate()
         // VisualStateCallback waits for the renderer to flush a frame; calling it
@@ -3543,30 +3677,12 @@ class BrowserController(
             if (webViews[tabId] !== view || activeTabId != tabId || screen != MilaScreen.BROWSER) {
                 return@post
             }
+            // Invalidate only. Waiting on a renderer visual-state round trip here
+            // made sheet dismissal and tab switches janky on slow pages.
             view.invalidate()
             view.postInvalidateOnAnimation()
-            view.postVisualStateCallback(
-                android.os.SystemClock.uptimeMillis(),
-                object : WebView.VisualStateCallback() {
-                    override fun onComplete(requestId: Long) {
-                        if (webViews[tabId] !== view || activeTabId != tabId || screen != MilaScreen.BROWSER) {
-                            return
-                        }
-                        view.sendAccessibilityEvent(
-                            android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-                        )
-                        if ((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                            Log.d(
-                                "MilaBrowseWebView",
-                                "OVERLAY_RETURN_VISUAL_STATE_READY tab=" + tabId +
-                                    " url=" + view.url +
-                                    " attached=" + view.isAttachedToWindow +
-                                    " shown=" + view.isShown +
-                                    " size=" + view.width + "x" + view.height
-                            )
-                        }
-                    }
-                }
+            view.sendAccessibilityEvent(
+                android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             )
         }
     }
@@ -3802,6 +3918,9 @@ class BrowserController(
                 val current = url ?: return
                 stoppedPendingNavigationTabIds.remove(tabId)
                 failedMainFrameLoads[tabId] = false
+                lastKnownScrollY[tabId] = 0
+                lastPageScrollAt.remove(tabId)
+                schedulePageLoadWatchdog(tabId, view)
                 // Some WebView providers do not report app-initiated loadUrl() back
                 // through shouldOverrideUrlLoading. Clear the one-shot marker when
                 // that navigation actually starts, preventing a later same-URL click
@@ -3862,6 +3981,7 @@ class BrowserController(
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                cancelPageLoadWatchdog(tabId)
                 if (webViews[tabId] === view) {
                     if (pullRefreshTabId == tabId) pullRefreshTabId = null
                     refreshingPageTabIds.remove(tabId)
@@ -3915,6 +4035,7 @@ class BrowserController(
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
+                    cancelPageLoadWatchdog(tabId)
                     if (webViews[tabId] === view) {
                         if (pullRefreshTabId == tabId) pullRefreshTabId = null
                         refreshingPageTabIds.remove(tabId)
@@ -3936,6 +4057,8 @@ class BrowserController(
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                cancelPageLoadWatchdog(tabId)
+                lastKnownScrollY.remove(tabId)
                 val now = android.os.SystemClock.uptimeMillis()
                 val crashTimes = rendererCrashTimestamps.getOrPut(tabId) { mutableListOf() }
                 crashTimes.removeAll { now - it > 30_000L }
@@ -3977,6 +4100,9 @@ class BrowserController(
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (view == null || webViews[tabId] !== view) return
                 setTabPageProgress(tabId, newProgress)
+                if (newProgress < 100 && tabs.firstOrNull { it.id == tabId }?.loading == true) {
+                    schedulePageLoadWatchdog(tabId, view)
+                }
             }
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 val current = view?.url ?: return
@@ -4122,6 +4248,9 @@ class BrowserController(
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
+                    // The page owns this touch: close URL editing before doing any
+                    // probe work so the keyboard dismisses without lag.
+                    onPageTouch?.invoke()
                     lastLongPressX = event.x
                     lastLongPressY = event.y
                     longPressStartX = event.x
@@ -4138,8 +4267,10 @@ class BrowserController(
                     val probeY = event.y
                     val longPressSlopPx = android.view.ViewConfiguration.get(view.context).scaledTouchSlop.toFloat()
                     val density = activity.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
-                    val pageScale = view.scale.takeIf { it > 0f } ?: 1f
-                    val cssScale = density * pageScale
+                    // Do not call WebView.scale here: it is a synchronous IPC to the
+                    // renderer and stalled page taps. Use CSS pixels at zoom 1; the
+                    // native hit test remains the fallback for zoomed pages.
+                    val cssScale = density
                     val cssX = (probeX / cssScale).coerceAtLeast(0f)
                     val cssY = (probeY / cssScale).coerceAtLeast(0f)
                     val videoAndElementProbe = """
@@ -4263,8 +4394,7 @@ class BrowserController(
                 return@setOnLongClickListener true
             }
             val density = activity.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
-            val pageScale = view.scale.takeIf { it > 0f } ?: 1f
-            val cssScale = density * pageScale
+            val cssScale = density
             val cssX = (lastLongPressX / cssScale).coerceAtLeast(0f)
             val cssY = (lastLongPressY / cssScale).coerceAtLeast(0f)
             val nativeHitExtra = hit?.extra
@@ -4322,6 +4452,7 @@ class BrowserController(
 
         webViews[tabId] = view
         view.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            lastKnownScrollY[tabId] = scrollY
             if (scrollY != oldScrollY) {
                 lastPageScrollAt[tabId] = android.os.SystemClock.uptimeMillis()
             }
@@ -4379,6 +4510,8 @@ class BrowserController(
     }
 
     fun destroyWebView(tabId: String, capturePreview: Boolean) {
+        cancelPageLoadWatchdog(tabId)
+        lastKnownScrollY.remove(tabId)
         previewCaptureRunnables.remove(tabId)?.let(webViewUpdateHandler::removeCallbacks)
         pendingWebViewMaterializations.remove(tabId)
         if (fullscreenVideoTabId == tabId) hideFullscreenVideo()
@@ -6915,7 +7048,9 @@ class BrowserController(
 
     private fun persistRecentlyClosedTabs(synchronous: Boolean = false) {
         if (privateMode) return
-        val snapshot = recentlyClosedTabs.take(20).filter { it.url != "about:blank" }.toList()
+        val snapshot = recentlyClosedTabs.take(20)
+            .filter { isHttpOrHttpsUrl(it.url) }
+            .toList()
         persistJsonCollection("recentlyClosedTabs", snapshot, synchronous) { items ->
             JSONArray().apply {
                 items.forEach { tab ->
@@ -6937,21 +7072,28 @@ class BrowserController(
     private fun loadRecentlyClosedTabs() {
         if (privateMode) return
         recentlyClosedTabs.clear()
-        runCatching {
-            val array = JSONArray(prefs.getString("recentlyClosedTabs", "[]"))
-            for (index in 0 until array.length().coerceAtMost(20)) {
+        val array = runCatching {
+            JSONArray(prefs.getString("recentlyClosedTabs", "[]"))
+        }.getOrNull() ?: return
+        for (index in 0 until array.length().coerceAtMost(20)) {
+            // Skip only the broken row. The old single try/catch cleared the entire
+            // recent list when one persisted entry was malformed.
+            runCatching {
                 val item = array.getJSONObject(index)
                 val profileId = item.optString("profile", activeProfileId)
-                if (profiles.none { it.id == profileId }) continue
+                if (profiles.none { it.id == profileId }) return@runCatching
                 val url = item.optString("url")
-                if (!isHttpOrHttpsUrl(url)) continue
+                if (!isHttpOrHttpsUrl(url)) return@runCatching
+                val title = item.optString("title").takeIf {
+                    it.isNotBlank() && it != url && !it.startsWith("http://") && !it.startsWith("https://")
+                } ?: fallbackPageTitle(url)
                 recentlyClosedTabs.add(
                     BrowserTab(
                         id = item.optString("id", UUID.randomUUID().toString()),
                         profileId = profileId,
                         webProfileName = item.optString("web", webNameFor(profileId)),
                         url = url,
-                        title = item.optString("title", fallbackPageTitle(url)),
+                        title = title,
                         isPinned = item.optBoolean("pinned", false),
                         groupName = normalizeTabGroupName(item.optString("group").ifBlank { null }),
                         groupIconKey = item.optString("groupIcon").takeIf { it in profileIconKeys },
@@ -6962,7 +7104,7 @@ class BrowserController(
                     )
                 )
             }
-        }.onFailure { recentlyClosedTabs.clear() }
+        }
     }
 
     private fun persistBookmarks(synchronous: Boolean = false) {
@@ -7683,10 +7825,9 @@ class BrowserController(
     }
 
     fun openProfiles() {
-        // Show Profiles immediately and start one non-blocking thumbnail capture
-        // of the visible page, so the grid is fresh without delaying the tap.
+        // Show Profiles immediately. Thumbnail copies are already refreshed when
+        // pages finish or scroll settles; do not allocate a screenshot on sheet open.
         screen = MilaScreen.BROWSER
-        requestActiveTabPreviewCapture(allowWhileSheetOpen = true)
         sheet = MilaSheet.PROFILES
     }
 
@@ -7855,15 +7996,16 @@ class BrowserController(
     }
 
     fun requestDefaultBrowser() {
-        // Use the lifecycle-refreshed status here. Re-querying PackageManager
-        // synchronously from a tap can block the first frame of the chooser.
-        if (isDefaultBrowser) {
-            toastText = "Mila Browse is already the default browser"
-            return
-        }
+        // Do not trust the cached status to block the tap: Android 10+ role
+        // qualification and OEM fallbacks can disagree. Always let the system
+        // role dialog (or default-app settings) open so the user can choose Mila.
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             val roleManager = activity.getSystemService(RoleManager::class.java)
             if (roleManager?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true) {
+                if (roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)) {
+                    toastText = "Mila Browse is already the default browser"
+                    return
+                }
                 val openedRoleChooser = runCatching {
                     activity.startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
                 }.isSuccess
@@ -7874,7 +8016,17 @@ class BrowserController(
             activity.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
         }.isSuccess
         if (!openedSettings) {
-            toastText = "Couldn't open the default browser settings. Open Android Settings > Apps > Default apps > Browser app to choose Mila Browse"
+            val openedAppDetails = runCatching {
+                activity.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:${activity.packageName}")
+                    )
+                )
+            }.isSuccess
+            if (!openedAppDetails) {
+                toastText = "Couldn't open Android default-app settings. Open Settings > Apps > Default apps > Browser app to choose Mila Browse"
+            }
         }
     }
 
@@ -7943,7 +8095,10 @@ class BrowserController(
         pullRefreshScriptHandlers.values.forEach { handler -> runCatching { handler.remove() } }
         pullRefreshScriptHandlers.clear()
         pullRefreshPageProbes.clear()
+        pageLoadWatchdogs.values.forEach(webViewUpdateHandler::removeCallbacks)
+        pageLoadWatchdogs.clear()
         lastPageScrollAt.clear()
+        lastKnownScrollY.clear()
         if (privateMode) {
             // Activity teardown must not recursively delete session files on main.
             // Explicit exit owns its joined cleanup task; unexpected disposal gets

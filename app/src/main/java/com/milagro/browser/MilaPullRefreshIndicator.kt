@@ -209,13 +209,16 @@ private fun milaLoadingShapeRadius(shape: Int, angle: Float): Float {
         if (abs(denominator) < 0.001f) 1f else (cos(PI.toFloat() / sides) / denominator).coerceIn(0.45f, 1f)
     }
     return when (shape % MILA_PULL_REFRESH_LOADING_SHAPES) {
+        // Seven smooth Play-Store/Material expressive morph targets. Keep every
+        // target convex or softly lobed; the old last shape was a sharp star
+        // that read as a fake spinner outline.
         0 -> 1f
-        1 -> polygon(4, 0f) * 0.92f
+        1 -> polygon(4, 0f) * 0.94f
         2 -> polygon(3, -PI.toFloat() / 2f) * 1.02f
         3 -> polygon(4, PI.toFloat() / 4f) * 0.98f
         4 -> polygon(5, -PI.toFloat() / 2f)
-        5 -> polygon(6, 0f)
-        else -> 0.66f + 0.34f * abs(cos(2.5f * angle))
+        5 -> polygon(6, 0f) * 0.98f
+        else -> 0.82f + 0.18f * cos(8f * angle)
     }
 }
 

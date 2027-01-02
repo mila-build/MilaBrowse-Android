@@ -473,15 +473,16 @@ if profile_editor.count("ProfileEditorPickerPill(") != 3 or 'expandedProfilePick
     raise SystemExit("Profile editor must expose three compact, expandable pills including Pill gradient.")
 if "expandedProfilePicker == \"icons\"" not in profile_editor or "expandedProfilePicker == \"colors\"" not in profile_editor:
     raise SystemExit("Profile icon and profile color must remain independently expandable.")
-if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleOptions" not in profile_editor:
-    raise SystemExit("Omnibox loading fill choices must live inside the profile-owned Pill gradient panel.")
 loading_fill_panel = profile_editor.split('if (expandedProfilePicker == "pill-gradient")', 1)[1].split('if (expandedProfilePicker == "colors")', 1)[0]
 if (
-    "Arrangement.spacedBy(MilaTokens.Space.dp8)" not in loading_fill_panel
-    or "Arrangement.spacedBy(MilaTokens.Space.dp8, Alignment.CenterHorizontally)" not in loading_fill_panel
-    or "pageLoadingStyleOptions.forEach { style ->" not in loading_fill_panel
+    "Omnibox gradient" not in loading_fill_panel
+    or "milaGradients.chunked(7)" not in loading_fill_panel
+    or "Omnibox loading fill" in loading_fill_panel
+    or "pageLoadingStyleOptions.forEach { style ->" in loading_fill_panel
+    or "Mila accent" in loading_fill_panel
+    or "Minimal" in loading_fill_panel
 ):
-    raise SystemExit("Pill gradient, Mila accent and Minimal controls must have clear horizontal and vertical spacing.")
+    raise SystemExit("Profile omnibox appearance must show gradient swatches only; accent/minimal loading fills are removed.")
 if "Choose an icon for this tab group." not in profiles_sheet:
     raise SystemExit("The tab-group menu must expose the icon-only group icon picker.")
 if "MilaProfileOrbPreference(" not in profile_editor or "profileDraftIconOrbEnabled" not in profile_editor:
@@ -497,8 +498,8 @@ if "pageLoadingStyleOptions" in appearance or "controller.updatePageLoadingStyle
     raise SystemExit("Omnibox loading style must be profile-owned, not an Appearance-wide setting.")
 if '"Dynamic palette"' not in appearance or "controller::updateDynamicPalette" not in appearance:
     raise SystemExit("Appearance must retain the separate app-wide Dynamic palette control.")
-if "profileDraftOmniboxLoadingStyle" not in profile_editor or "pageLoadingStyleOptions" not in profile_editor:
-    raise SystemExit("Profile creation/editing must persist the selected omnibox loading fill.")
+if "profileDraftToolbarGradientIndex" not in profile_editor:
+    raise SystemExit("Profile creation/editing must persist the selected omnibox gradient.")
 if "controller.showTabGroupInOmnibox" not in appearance or "controller::updateShowTabGroupInOmnibox" not in appearance:
     raise SystemExit("Appearance must provide a working toggle for the omnibox group icon.")
 new_tab = section("private fun NewTabPage(", "private fun AddressToolbar(")
@@ -569,7 +570,7 @@ if (
     or "milaPullRefreshIndicatorOffsetDp(progress)" not in morph_indicator
     or "milaPullRefreshPointOnM(fraction)" not in morph_indicator
     or ".graphicsLayer {" not in morph_indicator
-    or "MILA_PULL_REFRESH_THRESHOLD_DP = 80f" not in refresh_layout
+    or "MILA_PULL_REFRESH_THRESHOLD_DP = 64f" not in refresh_layout
     or "controller.isPullRefreshActive" not in source
     or "controller.pullToRefresh()" not in source
     or "refreshing = controller.pageRefreshActive" not in source
@@ -584,7 +585,7 @@ if (
     or "contentHost.translationY" in refresh_layout
     or "contentHost.layout(" in refresh_layout
     or "requestDisallowInterceptTouchEvent(" not in refresh_layout
-    or "MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f" not in refresh_layout
+    or "MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.18f" not in refresh_layout
     or "shouldIgnoreMilaPullRefreshDisallowIntercept(" not in refresh_layout
     or "WebViewDisallowInterceptCannotBlockTheAsynchronousPageBoundaryProbe" not in refresh_tests
     or "refreshRequiresClearVerticalDominanceNotADiagonalSwipe" not in refresh_tests
@@ -1100,7 +1101,8 @@ sheet_content = section(
 if (
     source.count("ModalBottomSheet(") != 1
     or "AnimatedContent(" not in sheet_content
-    or "targetState = controller.sheet" not in sheet_content
+    or "targetState = sheetContent" not in sheet_content
+    or "var sheetContent by remember" not in sheet_content
     or "MilaSheet.PROFILES" not in sheet_content
     or "MilaSheet.PROFILE_EDITOR" not in sheet_content
     or "MilaSheet.PAGE_CONTEXT_MENU" not in sheet_content

@@ -118,8 +118,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <category android:name="android.intent.category.APP_BROWSER" />
-                <data android:scheme="http" android:host="*" />
-                <data android:scheme="https" android:host="*" />
+                <!-- Browser-role qualification checks the scheme, DEFAULT and
+                     BROWSABLE categories. A literal host="*" is not a valid
+                     web host and can make RoleManager reject this activity. -->
+                <data android:scheme="http" />
+                <data android:scheme="https" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

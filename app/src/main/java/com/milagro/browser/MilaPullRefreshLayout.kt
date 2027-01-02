@@ -12,8 +12,8 @@ import kotlin.math.min
 
 // Keep the native WebView gesture gate, but use the Material 3 pull threshold.
 // A 1:1 drag mapping avoids the excessively long pull caused by halving finger travel.
-private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.73f
-internal const val MILA_PULL_REFRESH_THRESHOLD_DP = 80f
+private const val MILA_PULL_REFRESH_VERTICAL_DOMINANCE = 1.18f
+internal const val MILA_PULL_REFRESH_THRESHOLD_DP = 64f
 private const val MILA_PULL_REFRESH_DRAG_MULTIPLIER = 1f
 private const val MILA_PULL_REFRESH_MAX_OVERSHOOT = 0.15f
 

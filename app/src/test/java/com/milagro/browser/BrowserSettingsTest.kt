@@ -254,10 +254,11 @@ class BrowserSettingsTest {
     @Test
     fun expandedToolbarGradientsKeepExistingIndexesAndUniqueNames() {
         val names = milaGradients.map { it.name }
-        assertTrue(names.containsAll(listOf("Mila", "Ocean", "Sunset", "Midnight", "Glacier", "Ember", "Cotton Candy", "Desert", "Peacock", "Graphite")))
+        assertTrue(names.containsAll(listOf("Soft white", "Ocean", "Sunset", "Midnight", "Glacier", "Black", "Cotton Candy", "Desert", "Peacock", "Graphite")))
         assertEquals(names.size, names.toSet().size)
-        assertEquals("Mila", milaGradients[0].name)
+        assertEquals("Soft white", milaGradients[0].name)
         assertEquals("Ocean", milaGradients[1].name)
+        assertEquals("Black", milaGradients[9].name)
         assertEquals(14, milaGradients.size)
     }
 
@@ -521,12 +522,13 @@ class BrowserSettingsTest {
 
 
     @Test
-    fun pageLoadingStyleMigratesLegacyGoogleLabelToPillGradient() {
-        assertEquals(listOf("Pill gradient", "Mila accent", "Minimal"), pageLoadingStyleOptions)
+    fun pageLoadingStyleMigratesLegacyLabelsToPillGradient() {
+        assertEquals(listOf("Pill gradient"), pageLoadingStyleOptions)
         assertEquals("Pill gradient", DEFAULT_PAGE_LOADING_STYLE)
         assertEquals("Pill gradient", normalizePageLoadingStyle("Google shapes"))
         assertEquals("Pill gradient", normalizePageLoadingStyle(null))
-        assertEquals("Mila accent", normalizePageLoadingStyle("Mila accent"))
+        assertEquals("Pill gradient", normalizePageLoadingStyle("Mila accent"))
+        assertEquals("Pill gradient", normalizePageLoadingStyle("Minimal"))
     }
 
     @Test
@@ -552,6 +554,8 @@ class BrowserSettingsTest {
             omniboxLoadingStyle = "Minimal"
         )
         assertEquals("Pill gradient", personal.omniboxLoadingStyle)
+        // Model type keeps the stored string, while controller/profile fields
+        // normalize legacy values to the gradient-only choice.
         assertEquals("Minimal", work.omniboxLoadingStyle)
         assertEquals("Pill gradient", personal.copy(name = "Personal edited").omniboxLoadingStyle)
     }

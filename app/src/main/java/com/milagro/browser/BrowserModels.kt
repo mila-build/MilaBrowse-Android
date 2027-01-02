@@ -8,16 +8,11 @@ internal const val DEFAULT_TAB_GROUP_OMNIBOX_ENABLED = true
 internal const val DEFAULT_PAGE_LOADING_STYLE = "Pill gradient"
 internal const val DEFAULT_HAPTIC_FEEDBACK_ENABLED = true
 internal const val DEFAULT_PROFILE_SWITCH_SOUND_ENABLED = true
-internal val pageLoadingStyleOptions = listOf("Pill gradient", "Mila accent", "Minimal")
+// Loading fill is gradient-only. Keep the single option so old profile records
+// and callers still have one canonical value after migration.
+internal val pageLoadingStyleOptions = listOf("Pill gradient")
 
-internal fun normalizePageLoadingStyle(value: String?): String {
-    val normalized = value?.trim().orEmpty()
-    return when {
-        normalized == "Google shapes" -> "Pill gradient"
-        normalized in pageLoadingStyleOptions -> normalized
-        else -> DEFAULT_PAGE_LOADING_STYLE
-    }
-}
+internal fun normalizePageLoadingStyle(value: String?): String = DEFAULT_PAGE_LOADING_STYLE
 
 internal fun shouldShowMilaFeedback(message: String, hasAction: Boolean = false): Boolean {
     if (hasAction) return true
@@ -774,45 +769,84 @@ data class MilaOfflinePage(
 data class MilaOmniboxSuggestion(
     val title: String,
     val url: String,
-    val source: String
+    val source: String,
+    val subtitle: String = ""
 )
+
+private fun suggestionHost(url: String): String =
+    runCatching { java.net.URI(url).host }.getOrNull()
+        ?.removePrefix("www.")
+        ?.takeIf { it.isNotBlank() }
+        ?: url.substringAfter("://", "").substringBefore('/').removePrefix("www.")
+
+private fun suggestionTitle(title: String, url: String): String {
+    val cleaned = title.trim()
+    val host = suggestionHost(url)
+    if (cleaned.isBlank() || cleaned == url || cleaned.equals(host, ignoreCase = true) ||
+        cleaned.startsWith("http://", ignoreCase = true) ||
+        cleaned.startsWith("https://", ignoreCase = true)
+    ) {
+        return host.ifBlank { "Web page" }
+    }
+    return cleaned
+}
+
+private fun suggestionKey(url: String): String =
+    url.trim().substringBefore('#').trimEnd('/').lowercase()
 
 internal fun localOmniboxSuggestions(
     query: String,
     history: List<MilaHistoryItem>,
     bookmarks: List<MilaBookmark>,
     tabs: List<BrowserTab>,
-    limit: Int = 6
+    limit: Int = 5
 ): List<MilaOmniboxSuggestion> {
     val needle = query.trim().lowercase()
     if (needle.length < 2 || limit <= 0) return emptyList()
     data class Candidate(val suggestion: MilaOmniboxSuggestion, val score: Int, val recency: Long)
+    fun addCandidate(
+        title: String,
+        url: String,
+        source: String,
+        baseScore: Int,
+        recency: Long
+    ) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank() || cleanUrl == "about:blank") return
+        val displayTitle = suggestionTitle(title, cleanUrl)
+        val host = suggestionHost(cleanUrl)
+        val titleMatch = displayTitle.contains(needle, true)
+        val urlMatch = cleanUrl.contains(needle, true)
+        if (!titleMatch && !urlMatch) return
+        val score = baseScore +
+            (if (displayTitle.startsWith(needle, true)) 120 else 0) +
+            (if (host.startsWith(needle, true)) 80 else 0) +
+            (if (cleanUrl.startsWith(needle, true)) 50 else 0)
+        add(Candidate(
+            MilaOmniboxSuggestion(
+                title = displayTitle,
+                url = cleanUrl,
+                source = source,
+                subtitle = host.takeIf { it.isNotBlank() }?.let { "$source · $it" } ?: source
+            ),
+            score,
+            recency
+        ))
+    }
     val candidates = buildList {
-        history.take(500).forEachIndexed { index, item ->
-            if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
-                val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
-                    (if (item.url.startsWith(needle, true)) 80 else 0) + 20
-                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "History"), score, -index.toLong()))
-            }
+        tabs.forEach { item ->
+            addCandidate(item.title, item.url, "Open tab", 60, Long.MAX_VALUE)
         }
         bookmarks.forEach { item ->
-            if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
-                val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
-                    (if (item.url.startsWith(needle, true)) 80 else 0) + 40
-                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "Bookmark"), score, Long.MAX_VALUE))
-            }
+            addCandidate(item.title, item.url, "Bookmark", 45, Long.MAX_VALUE)
         }
-        tabs.forEach { item ->
-            if (item.title.contains(needle, true) || item.url.contains(needle, true)) {
-                val score = (if (item.title.startsWith(needle, true)) 100 else 0) +
-                    (if (item.url.startsWith(needle, true)) 80 else 0) + 30
-                add(Candidate(MilaOmniboxSuggestion(item.title, item.url, "Open tab"), score, Long.MAX_VALUE))
-            }
+        history.take(500).forEachIndexed { index, item ->
+            addCandidate(item.title, item.url, "History", 20, -index.toLong())
         }
     }
     val seen = mutableSetOf<String>()
     return candidates.sortedWith(compareByDescending<Candidate> { it.score }.thenByDescending { it.recency })
-        .filter { seen.add(it.suggestion.url) }
+        .filter { seen.add(suggestionKey(it.suggestion.url)) }
         .take(limit)
         .map { it.suggestion }
 }
@@ -945,7 +979,8 @@ internal class TabCreationGate(private val duplicateWindowMs: Long = 400L) {
 }
 
 val milaGradients = listOf(
-    MilaGradientPalette("Mila", 0xFF6C4CE8L, 0xFFE94C9AL),
+    // Canonical light/dark neutral gradients replace the old brand and ember fills.
+    MilaGradientPalette("Soft white", 0xFFF8FAFCL, 0xFFB6C2D1L),
     MilaGradientPalette("Ocean", 0xFF087CA7L, 0xFF42C6A5L),
     MilaGradientPalette("Sunset", 0xFFF06A4AL, 0xFFFFB347L),
     MilaGradientPalette("Aurora", 0xFF286CFFL, 0xFF9B5DE5L),
@@ -954,7 +989,7 @@ val milaGradients = listOf(
     MilaGradientPalette("Citrus", 0xFFB6C826L, 0xFFFF8C42L),
     MilaGradientPalette("Midnight", 0xFF232946L, 0xFF3D5A80L),
     MilaGradientPalette("Glacier", 0xFF1D4ED8L, 0xFF67E8F9L),
-    MilaGradientPalette("Ember", 0xFF7C2D12L, 0xFFFB7185L),
+    MilaGradientPalette("Black", 0xFF000000L, 0xFF3F3F46L),
     MilaGradientPalette("Cotton Candy", 0xFF8B5CF6L, 0xFFF0ABFCL),
     MilaGradientPalette("Desert", 0xFFC2410CL, 0xFFEAB308L),
     MilaGradientPalette("Peacock", 0xFF0F766EL, 0xFF6366F1L),
