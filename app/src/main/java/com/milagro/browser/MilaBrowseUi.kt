@@ -5885,11 +5885,10 @@ private fun DownloadFileArtwork(
                         val packageManager = context.packageManager
                         val info = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
                             ?: return@runCatching null
-                        info.applicationInfo?.apply {
-                            sourceDir = file.absolutePath
-                            publicSourceDir = file.absolutePath
-                        }
-                        info.applicationInfo?.let { packageManager.loadIcon(it) }?.let { drawable ->
+                        val appInfo = info.applicationInfo ?: return@runCatching null
+                        appInfo.sourceDir = file.absolutePath
+                        appInfo.publicSourceDir = file.absolutePath
+                        runCatching { appInfo.loadIcon(packageManager) }.getOrNull()?.let { drawable ->
                             val bitmap = android.graphics.Bitmap.createBitmap(
                                 96, 96, android.graphics.Bitmap.Config.ARGB_8888
                             )
