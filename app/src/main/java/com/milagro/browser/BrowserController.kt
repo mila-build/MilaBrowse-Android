@@ -100,6 +100,8 @@ private const val DOWNLOAD_NOTIFICATION_REQUEST = 7203
 private const val TAB_PERSIST_DEBOUNCE_MILLIS = 160L
 private const val CHROME_PULL_TO_REFRESH_SCROLL_COOL_OFF_MILLIS = 180L
 private const val PAGE_REFRESH_STUCK_GUARD_MILLIS = 15_000L
+private const val TOOLBAR_HIDE_SCROLL_STEP_PX = 6
+private const val TOOLBAR_HIDE_SCROLL_MIN_PX = 96
 private const val PAGE_LOAD_WATCHDOG_MILLIS = 22_000L
 private data class PendingBrowserUndo(
     val message: String,
@@ -394,6 +396,9 @@ class BrowserController(
     var toolbarDensity by mutableStateOf("Compact")
     var tabPreviewSize by mutableStateOf("Compact")
     var toolbarPosition by mutableStateOf("Top")
+    var hideToolbarOnScroll by mutableStateOf(false)
+    var isToolbarHiddenByScroll by mutableStateOf(false)
+        private set
     var addressDisplayMode by mutableStateOf("Page title")
     var pageCacheEnabled by mutableStateOf(true)
     var dataSaverEnabled by mutableStateOf(false)
@@ -1496,6 +1501,7 @@ class BrowserController(
         // and scroll-idle. Do not queue a window capture while replacing the screen.
         sheet = MilaSheet.NONE
         screen = target
+        isToolbarHiddenByScroll = false
         if (target == MilaScreen.DOWNLOADS && !privateMode) {
             refreshDownloadsForProfile(activeProfileId)
         }
@@ -2224,6 +2230,7 @@ class BrowserController(
         syncPageRefreshActive()
         activeTabIdsByProfile[tab.profileId] = tab.id
         screen = MilaScreen.BROWSER
+        isToolbarHiddenByScroll = false
         if (!preserveSheet && sheet != MilaSheet.PAGE_CONTEXT_MENU) {
             sheet = MilaSheet.NONE
         }
@@ -3129,6 +3136,7 @@ class BrowserController(
         if (!accepted && !hadActivePull && pullRefreshTabId == tab.id) {
             pullRefreshTabId = null
         }
+        if (accepted) performImportantHapticFeedback()
         return accepted
     }
 
@@ -3262,6 +3270,7 @@ class BrowserController(
         webViews[tab.id]?.let { view -> loadUrlWhenAttached(tab.id, view, "about:blank") }
         sheet = MilaSheet.NONE
         screen = MilaScreen.BROWSER
+        isToolbarHiddenByScroll = false
         if (!privateMode) persistTabs()
     }
 
@@ -4635,6 +4644,17 @@ class BrowserController(
             lastKnownScrollY[tabId] = scrollY
             if (scrollY != oldScrollY) {
                 lastPageScrollAt[tabId] = android.os.SystemClock.uptimeMillis()
+                if (tabId == activeTabId && hideToolbarOnScroll &&
+                    sheet == MilaSheet.NONE && screen == MilaScreen.BROWSER
+                ) {
+                    if (scrollY > oldScrollY + TOOLBAR_HIDE_SCROLL_STEP_PX &&
+                        scrollY > TOOLBAR_HIDE_SCROLL_MIN_PX
+                    ) {
+                        isToolbarHiddenByScroll = true
+                    } else if (scrollY < oldScrollY - TOOLBAR_HIDE_SCROLL_STEP_PX || scrollY <= 0) {
+                        isToolbarHiddenByScroll = false
+                    }
+                }
             }
         }
         configureDoNotTrackForWebView(tabId, view)
@@ -7526,6 +7546,7 @@ class BrowserController(
         tabPreviewSize = prefs.getString("tabPreviewSize", "Compact") ?: "Compact"
         toolbarPosition = prefs.getString("toolbarPosition", "Top")
             ?.takeIf { it in setOf("Top", "Bottom", "Split floating") } ?: "Top"
+        hideToolbarOnScroll = prefs.getBoolean("hideToolbarOnScroll", false)
         addressDisplayMode = prefs.getString("addressDisplayMode", "Page title")
             ?.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Page title"
         pageCacheEnabled = prefs.getBoolean("pageCacheEnabled", true)
@@ -7996,6 +8017,14 @@ class BrowserController(
         toolbarPosition = normalized
         persistSetting("toolbarPosition", normalized)
     }
+    fun updateHideToolbarOnScroll(value: Boolean) {
+        hideToolbarOnScroll = value
+        if (!value) isToolbarHiddenByScroll = false
+        persistSetting("hideToolbarOnScroll", value)
+    }
+    fun revealToolbar() {
+        if (isToolbarHiddenByScroll) isToolbarHiddenByScroll = false
+    }
     fun updateAddressDisplayMode(value: String) {
         val normalized = value.takeIf { it in setOf("Page title", "Domain", "Subdomain") } ?: "Page title"
         addressDisplayMode = normalized
@@ -8105,6 +8134,7 @@ class BrowserController(
         updateTabPreviewSize("Compact")
         updateToolbarDensity("Compact")
         updateToolbarPosition("Top")
+        updateHideToolbarOnScroll(false)
         updateAddressDisplayMode("Page title")
         setToolbarGradient(0)
         updateToolbarShowBack(false)

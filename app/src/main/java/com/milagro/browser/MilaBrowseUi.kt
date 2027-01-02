@@ -1489,6 +1489,10 @@ private fun BrowserScreen(controller: BrowserController) {
     )
     val pageRefreshInProgress = controller.pageRefreshActive
     val pullRefreshActive = controller.isPullRefreshActive
+    val hideToolbarForScroll = controller.hideToolbarOnScroll &&
+        controller.isToolbarHiddenByScroll &&
+        !addressEditing &&
+        controller.sheet == MilaSheet.NONE
     val reducedMotionEnabled = controller.reducedMotionEnabled
     // The Material 3 indicator reads this state during layout/draw. Native drag
     // updates therefore invalidate the indicator, not the toolbar or browser route.
@@ -1547,13 +1551,15 @@ private fun BrowserScreen(controller: BrowserController) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (isBrowserScreen && !isNewTab && (toolbarOnTop || splitToolbar)) {
-            key("browser-toolbar") {
-                AddressToolbar(
-                    controller = controller,
-                    editingAddress = addressEditing,
-                    onEditingAddressChange = { addressEditing = it },
-                    showNavigationActions = !splitToolbar
-                )
+            MilaAnimatedVisibility(visible = !hideToolbarForScroll) {
+                key("browser-toolbar") {
+                    AddressToolbar(
+                        controller = controller,
+                        editingAddress = addressEditing,
+                        onEditingAddressChange = { addressEditing = it },
+                        showNavigationActions = !splitToolbar
+                    )
+                }
             }
         }
         Box(
@@ -1648,15 +1654,19 @@ private fun BrowserScreen(controller: BrowserController) {
         }
     }
     if (isBrowserScreen && !isNewTab && toolbarOnBottom) {
-        key("browser-toolbar") {
-            AddressToolbar(
-                controller = controller,
-                editingAddress = addressEditing,
-                onEditingAddressChange = { addressEditing = it },
-                // The toolbar floats above the IME as an overlay so the WebView
-                // is not resized on every keyboard frame.
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()
-            )
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            MilaAnimatedVisibility(visible = !hideToolbarForScroll) {
+                key("browser-toolbar") {
+                    AddressToolbar(
+                        controller = controller,
+                        editingAddress = addressEditing,
+                        onEditingAddressChange = { addressEditing = it },
+                        // The toolbar floats above the IME as an overlay so the WebView
+                        // is not resized on every keyboard frame.
+                        modifier = Modifier.fillMaxWidth().imePadding()
+                    )
+                }
+            }
         }
     } else if (isBrowserScreen && !isNewTab && splitToolbar) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
@@ -2040,64 +2050,10 @@ private fun toolbarAddressDisplayText(tab: BrowserTab, mode: String): String {
 }
 
 /**
- * Single-line address field with horizontal text swiping. A normal EditText
- * turns a horizontal drag into cursor/selection movement, which fights the user
- * while editing a long URL. Here a horizontal drag scrolls the text instead.
+ * Single-line address field. Horizontal swipes use the native EditText cursor
+ * drag so moving the cursor and selecting text stays responsive while editing.
  */
-private class MilaAddressEditText(context: Context) : EditText(context) {
-    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private var downX = 0f
-    private var downY = 0f
-    private var lastX = 0f
-    private var swipingText = false
-
-    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-        when (event.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> {
-                downX = event.x
-                downY = event.y
-                lastX = event.x
-                swipingText = false
-            }
-            android.view.MotionEvent.ACTION_MOVE -> {
-                val dx = event.x - lastX
-                if (!swipingText) {
-                    val totalX = event.x - downX
-                    val totalY = event.y - downY
-                    if (kotlin.math.abs(totalX) > touchSlop &&
-                        kotlin.math.abs(totalX) > kotlin.math.abs(totalY) * 1.15f &&
-                        isCursorVisible
-                    ) {
-                        swipingText = true
-                        // Drop any selection created before the drag was recognized.
-                        if (selectionEnd != selectionStart) setSelection(selectionEnd)
-                    }
-                }
-                if (swipingText) {
-                    val textLayout = layout
-                    val lineWidth = if (textLayout != null && textLayout.lineCount > 0) {
-                        textLayout.getLineWidth(0)
-                    } else 0f
-                    val maxScroll = ((lineWidth -
-                        (width - compoundPaddingLeft - compoundPaddingRight)).coerceAtLeast(0f)).toInt()
-                    val nextScroll = (scrollX - dx.toInt()).coerceIn(0, maxScroll)
-                    scrollTo(nextScroll, 0)
-                    lastX = event.x
-                    return true
-                }
-                lastX = event.x
-            }
-            android.view.MotionEvent.ACTION_UP,
-            android.view.MotionEvent.ACTION_CANCEL -> {
-                if (swipingText) {
-                    swipingText = false
-                    return true
-                }
-            }
-        }
-        return super.onTouchEvent(event)
-    }
-}
+private class MilaAddressEditText(context: Context) : EditText(context)
 
 @Composable
 private fun AddressToolbarLoadingFill(
@@ -2888,6 +2844,87 @@ private fun SearchEngineMark(
         contentDescription = contentDescription,
         modifier = Modifier.size(size * LocalMilaIconScale.current)
     )
+}
+
+@Composable
+private fun MilaSearchInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    accent: Color = LocalMilaProfileAccent.current,
+    clearDescription: String = "Clear search",
+    onClear: (() -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default
+) {
+    var focused by remember { mutableStateOf(false) }
+    MilaInputSurface(
+        style = MilaInputSurfaceStyle.TAB_SEARCH,
+        modifier = modifier,
+        focused = focused
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(
+                start = MilaTokens.Space.dp12,
+                end = MilaTokens.Space.dp4
+            ),
+            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Search,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(MilaTokens.Space.dp18)
+            )
+            Box(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxWidth()
+                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                        .onFocusChanged { focused = it.isFocused },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(accent),
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = keyboardActions,
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (value.isEmpty()) {
+                                Text(
+                                    placeholder,
+                                    fontSize = MilaTokens.Type.body,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
+                )
+            }
+            if (value.isNotEmpty()) {
+                IconButton(
+                    onClick = { onClear?.invoke() ?: onValueChange("") },
+                    modifier = Modifier.size(MilaTokens.Space.dp34)
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = clearDescription,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(MilaTokens.Space.dp17)
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -4072,7 +4109,7 @@ private fun SettingsScreen(controller: BrowserController) {
                 "theme mode system light dark amoled oled black",
                 "dynamic palette mila palette accent strength",
                 "interface density action labels icon size corner style",
-                "floating toolbar toolbar placement address label toolbar size visible toolbar actions back button home button tabs button reload button website icon",
+                "floating toolbar toolbar placement hide toolbar while scrolling address label toolbar size visible toolbar actions back button home button tabs button reload button website icon",
                 "app animations reduce page blur restore appearance browser layout defaults"
             ),
             "Search & home" to listOf(
@@ -4153,34 +4190,18 @@ private fun SettingsScreen(controller: BrowserController) {
             verticalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Settings.sectionGap)
         ) {
             MilaAnimatedVisibility(visible = searchActive) {
-                OutlinedTextField(
-                    colors = milaSearchFieldColors(),
+                MilaSearchInputField(
                     value = filter,
                     onValueChange = { filter = it },
-                    modifier = Modifier.fillMaxWidth().height(MilaTokens.Space.dp50)
-                        .focusRequester(searchFocusRequester),
-                    singleLine = true,
-                    shape = CircleShape,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    placeholder = { Text("Search all settings", fontSize = MilaTokens.Type.label) },
-                    leadingIcon = {
-                        MilaIconOrb(Icons.Default.Search, size = MilaTokens.Space.dp24, iconSize = MilaTokens.Space.dp13)
+                    placeholder = "Search all settings",
+                    modifier = Modifier.fillMaxWidth(),
+                    accent = MaterialTheme.colorScheme.primary,
+                    clearDescription = "Close settings search",
+                    onClear = {
+                        filter = ""
+                        searchActive = false
                     },
-                    trailingIcon = {
-                        IconButton(
-                            onClick = {
-                                filter = ""
-                                searchActive = false
-                            },
-                            modifier = Modifier.size(MilaTokens.Space.dp32)
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Close settings search",
-                                modifier = Modifier.size(MilaTokens.Space.dp17)
-                            )
-                        }
-                    }
+                    focusRequester = searchFocusRequester
                 )
             }
 
@@ -4780,6 +4801,12 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
         SettingChoice("Toolbar size", controller.activeToolbarDensity, listOf("Compact", "Comfortable")) {
             controller.updateToolbarDensity(it)
         }
+        SettingSwitch(
+            "Hide toolbar while scrolling",
+            "Hide the toolbar while you scroll down. Scroll up to show it again.",
+            controller.hideToolbarOnScroll,
+            onChange = controller::updateHideToolbarOnScroll
+        )
         SectionTitle("Visible toolbar actions")
         SettingSwitch("Back button", null, controller.activeToolbarShowBack, onChange = controller::updateToolbarShowBack)
         SettingSwitch("Home button", null, controller.activeToolbarShowHome, onChange = controller::updateToolbarShowHome)
@@ -5213,17 +5240,12 @@ private fun BookmarksScreen(controller: BrowserController) {
             }
         }
         MilaAnimatedVisibility(visible = searchExpanded && bookmarks.isNotEmpty()) {
-            OutlinedTextField(
-                colors = milaSearchFieldColors(),
+            MilaSearchInputField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().height(MilaTokens.Space.dp44),
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall,
-                placeholder = { Text("Search bookmarks", fontSize = MilaTokens.Type.label) },
-                leadingIcon = {
-                    MilaIconOrb(Icons.Default.Search, tint = LocalMilaProfileAccent.current, size = MilaTokens.Space.dp24, iconSize = MilaTokens.Space.dp13)
-                }
+                placeholder = "Search bookmarks",
+                modifier = Modifier.fillMaxWidth().padding(bottom = MilaTokens.Space.dp8),
+                clearDescription = "Clear bookmark search"
             )
         }
         if (bookmarks.isNotEmpty()) {
@@ -5639,20 +5661,13 @@ private fun HistoryScreen(controller: BrowserController) {
             }
         }
         MilaAnimatedVisibility(visible = searchExpanded) {
-            OutlinedTextField(
-                colors = milaSearchFieldColors(),
+            MilaSearchInputField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().height(MilaTokens.Space.dp48),
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall,
-                leadingIcon = { MilaIconOrb(Icons.Default.Search, tint = profileAccent, size = MilaTokens.Space.dp25, iconSize = MilaTokens.Space.dp14) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(MilaTokens.Space.dp40)) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp16)))
-                    }
-                },
-                placeholder = { Text("Search title or address", fontSize = MilaTokens.Type.label) }
+                placeholder = "Search title or address",
+                modifier = Modifier.fillMaxWidth().padding(bottom = MilaTokens.Space.dp8),
+                accent = profileAccent,
+                clearDescription = "Clear history search"
             )
         }
         MilaAnimatedVisibility(visible = selectionMode) {
@@ -6351,31 +6366,13 @@ private fun DownloadsScreen(controller: BrowserController) {
             }
         }
         MilaAnimatedVisibility(visible = downloadsSearchExpanded) {
-            OutlinedTextField(
-                colors = milaSearchFieldColors(),
+            MilaSearchInputField(
                 value = downloadsSearchQuery,
                 onValueChange = { downloadsSearchQuery = it },
-                modifier = Modifier.fillMaxWidth().heightIn(min = MilaTokens.Space.dp48),
-                singleLine = true,
-                placeholder = { Text("Search downloads", fontSize = MilaTokens.Type.caption) },
-                leadingIcon = {
-                    MilaIconOrb(Icons.Default.Search, size = MilaTokens.Space.dp24, iconSize = MilaTokens.Space.dp13)
-                },
-                trailingIcon = {
-                    IconButton(
-                        onClick = { downloadsSearchQuery = "" },
-                        modifier = Modifier.size(MilaTokens.Space.dp48)
-                    ) {
-                        MilaIconOrb(
-                            Icons.Default.Close,
-                            tint = downloadProfileAccent,
-                            size = MilaTokens.Space.dp26,
-                            iconSize = MilaTokens.Space.dp14,
-                            contentDescription = "Clear download search"
-                        )
-                    }
-                },
-                textStyle = MaterialTheme.typography.bodySmall
+                placeholder = "Search downloads",
+                modifier = Modifier.fillMaxWidth().padding(bottom = MilaTokens.Space.dp8),
+                accent = downloadProfileAccent,
+                clearDescription = "Clear download search"
             )
         }
         if (filtered.isEmpty()) {
