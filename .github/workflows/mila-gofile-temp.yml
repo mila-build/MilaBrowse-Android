@@ -110,7 +110,7 @@ jobs:
         shell: bash
         run: |
           if [[ -s "$RUNNER_TEMP/build.log" ]]; then
-            grep -nE "^e: |error:|FAILED|What went wrong|Caused by|Lint found|> Task" "$RUNNER_TEMP/build.log" | tail -n 25 | while IFS= read -r line; do
+            grep -nE "^e: |error:|FAILED|What went wrong|Caused by|Lint found|Execution failed|^w: " "$RUNNER_TEMP/build.log" | tail -n 40 | while IFS= read -r line; do
               echo "::error title=BuildLog::${line}"
             done
           fi
