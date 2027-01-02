@@ -304,6 +304,8 @@ class BrowserController(
     // Prevent a newly materialized WebView from replaying an initial URL after Stop Loading.
     private val stoppedPendingNavigationTabIds = mutableSetOf<String>()
     private val failedMainFrameLoads = mutableMapOf<String, Boolean>()
+    private var networkReconnectCallback: Any? = null
+    private var networkReconnectRegistered = false
     private val tabCreationGate = TabCreationGate()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val webViewUpdateHandler = Handler(Looper.getMainLooper())
@@ -482,6 +484,8 @@ class BrowserController(
     var safeBrowsingEnabled by mutableStateOf(true)
     var thirdPartyCookiesEnabled by mutableStateOf(true)
     var popupsEnabled by mutableStateOf(true)
+    var dialogsEnabled by mutableStateOf(true)
+    var warningsEnabled by mutableStateOf(true)
     var imagesEnabled by mutableStateOf(true)
     // General Settings and Profiles > More tools share these single persisted preferences.
     var contentBlockerEnabled by mutableStateOf(DEFAULT_TRACKER_BLOCKING_ENABLED)
@@ -726,7 +730,75 @@ class BrowserController(
             activeTab?.let { activeTabIdsByProfile[it.profileId] = it.id }
         }
         refreshDefaultBrowserStatus()
+        startNetworkReconnectMonitor()
         loadAdBlockRules()
+    }
+
+    private fun startNetworkReconnectMonitor() {
+        if (networkReconnectRegistered) return
+        val connectivity = activity.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                webViewUpdateHandler.post { reloadFailedTabsOnReconnect() }
+            }
+        }
+        runCatching {
+            connectivity.registerDefaultNetworkCallback(callback)
+            networkReconnectCallback = callback
+            networkReconnectRegistered = true
+        }
+    }
+
+    private fun stopNetworkReconnectMonitor() {
+        val callback = networkReconnectCallback as? android.net.ConnectivityManager.NetworkCallback ?: return
+        runCatching {
+            activity.getSystemService(android.net.ConnectivityManager::class.java)
+                ?.unregisterNetworkCallback(callback)
+        }
+        networkReconnectCallback = null
+        networkReconnectRegistered = false
+    }
+
+    /** Reload pages that failed because the device was offline once a network returns. */
+    private fun reloadFailedTabsOnReconnect() {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val failedTabs = tabs.filter { tab ->
+            val message = tab.errorMessage
+            !tab.loading && !message.isNullOrBlank() &&
+                (message.startsWith("net::") || message.contains("took too long", ignoreCase = true))
+        }
+        if (failedTabs.isEmpty()) return
+        failedTabs.forEach { tab ->
+            failedMainFrameLoads.remove(tab.id)
+            val view = webViews[tab.id]
+            if (view != null) {
+                refreshingPageTabIds.add(tab.id)
+                if (activeTabId == tab.id) syncPageRefreshActive()
+                schedulePageRefreshStuckGuard(tab.id)
+                setTabPageProgress(tab.id, 5)
+                updateTab(tab.id) { it.copy(loading = true, progress = 5, errorMessage = null) }
+                runCatching { view.reload() }.onFailure { error ->
+                    removingPageRefreshState(tab.id)
+                    updateTab(tab.id) {
+                        it.copy(
+                            loading = false,
+                            progress = 0,
+                            errorMessage = error.message ?: "This page could not be reloaded"
+                        )
+                    }
+                }
+                schedulePageLoadWatchdog(tab.id, view)
+            } else {
+                updateTab(tab.id) {
+                    it.copy(
+                        loading = true,
+                        progress = 0,
+                        errorMessage = null,
+                        webViewGeneration = it.webViewGeneration + 1
+                    )
+                }
+            }
+        }
     }
 
     private fun loadAdBlockRules() {
@@ -1493,7 +1565,8 @@ class BrowserController(
             query = query,
             history = if (privateMode) emptyList() else historyForCurrentProfile(),
             bookmarks = if (privateMode) emptyList() else bookmarksForCurrentProfile(),
-            tabs = tabsForCurrentProfile(),
+            // Open tabs are deliberately excluded from the omnibox list.
+            tabs = emptyList(),
             downloads = downloadsForCurrentProfile()
         )
 
@@ -3011,7 +3084,12 @@ class BrowserController(
     /** Unified entry point for the toolbar button, menu, shortcut and pull gesture. */
     fun reload() {
         val tab = activeTab ?: return
-        performPageRefresh(tab, fromPullGesture = false)
+        if (tab.url == "about:blank" || tab.url.isBlank()) {
+            performPageRefresh(tab, fromPullGesture = false)
+            return
+        }
+        // The toolbar reload shares the pull-to-refresh morph indicator.
+        if (!pullToRefresh()) performPageRefresh(tab, fromPullGesture = false)
     }
 
     /** Only a user-initiated edge pull owns the expressive refresh morph. */
@@ -3526,8 +3604,12 @@ class BrowserController(
                 // live WebView fades in. Removing the old view first exposed the
                 // background for a frame and looked like a reload/flash on profile
                 // and tab switches.
+                val outgoing = outgoingView!!
                 deferredOutgoingCleanup = {
-                    deactivateRetainedWebView(previousSelectedTabId, outgoingView!!)
+                    // Skip cleanup if the user already switched back to this tab.
+                    if (webViews[activeTabId] !== outgoing) {
+                        deactivateRetainedWebView(previousSelectedTabId, outgoing)
+                    }
                 }
             } else {
                 outgoingView?.let {
@@ -3627,22 +3709,17 @@ class BrowserController(
         existing.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         if (activityResumed) resumeWebViewRenderer(tab.id, existing)
         existing.bringToFront()
+        existing.alpha = 1f
         if (attachedFresh && deferredOutgoingCleanup != null) {
+            // Draw the incoming document immediately over the outgoing one.
+            // Fading from alpha 0 exposed the empty host as a blank screen.
             if (reducedMotionEnabled) {
-                existing.alpha = 1f
                 flushDeferredOutgoingCleanup()
             } else {
-                existing.alpha = 0f
                 existing.animate().cancel()
-                existing.animate()
-                    .alpha(1f)
-                    .setDuration(150L)
-                    .withEndAction { flushDeferredOutgoingCleanup() }
-                    .start()
-                host.postDelayed({ flushDeferredOutgoingCleanup() }, 190L)
+                host.postDelayed({ flushDeferredOutgoingCleanup() }, 90L)
             }
         } else {
-            existing.alpha = 1f
             flushDeferredOutgoingCleanup()
         }
 
@@ -4346,7 +4423,7 @@ class BrowserController(
                           return JSON.stringify({
                             link: href,
                             image: img ? (img.currentSrc || img.src) : null,
-                            video: video ? (video.currentSrc || video.src || video.poster) : null,
+                            video: video ? (video.currentSrc || video.src || (video.querySelector && video.querySelector('source') && video.querySelector('source').src) || video.poster) : null,
                             editable: !!(e && (e.isContentEditable ||
                               (e.closest && e.closest('input,textarea,select,[contenteditable="true"]')))),
                             label: a ? (a.innerText || a.getAttribute('aria-label') || '') :
@@ -4469,7 +4546,7 @@ class BrowserController(
                   return JSON.stringify({
                     link: a ? a.href : (e && e.href ? e.href : null),
                     image: img ? (img.currentSrc || img.src) : null,
-                    video: video ? (video.currentSrc || video.src || video.poster) : null,
+                    video: video ? (video.currentSrc || video.src || (video.querySelector && video.querySelector('source') && video.querySelector('source').src) || video.poster) : null,
                     selection: window.getSelection ? String(window.getSelection()) : '',
                     label: a ? (a.innerText || a.getAttribute('aria-label') || '') :
                       (e ? (e.innerText || e.getAttribute('aria-label') || e.alt || '') : '')
@@ -7371,6 +7448,8 @@ class BrowserController(
         safeBrowsingEnabled = prefs.getBoolean("safeBrowsingEnabled", true)
         thirdPartyCookiesEnabled = prefs.getBoolean("thirdPartyCookiesEnabled", true)
         popupsEnabled = prefs.getBoolean("popupsEnabled", true)
+        dialogsEnabled = prefs.getBoolean("dialogsEnabled", true)
+        warningsEnabled = prefs.getBoolean("warningsEnabled", true)
         imagesEnabled = prefs.getBoolean("imagesEnabled", true)
         pageTextSize = normalizePageTextSize(prefs.getInt("pageTextSize", 100))
         // Surface color needs the loaded palette, accent strength and dynamic palette.
@@ -8002,6 +8081,22 @@ class BrowserController(
         persistSetting("popupsEnabled", value)
     }
 
+    fun updateDialogsEnabled(value: Boolean) {
+        dialogsEnabled = value
+        persistSetting("dialogsEnabled", value)
+        if (!value) {
+            pendingExternalAppLink = null
+            pendingExternalAppLinkTabId = null
+            pendingDownloadConfirmation = null
+            downloadProgressDialogVisible = false
+        }
+    }
+
+    fun updateWarningsEnabled(value: Boolean) {
+        warningsEnabled = value
+        persistSetting("warningsEnabled", value)
+    }
+
     fun updateImagesEnabled(value: Boolean) {
         imagesEnabled = value
         scheduleWebViewUpdates("images-enabled") { _, view ->
@@ -8135,43 +8230,48 @@ class BrowserController(
     }
 
     fun requestDefaultBrowser() {
-        // Do not trust the cached status to block the tap: Android 10+ role
-        // qualification and OEM fallbacks can disagree. Always let the system
-        // role dialog (or default-app settings) open so the user can choose Mila.
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        // Always ask Android itself. Android 10+ owns the browser role through
+        // RoleManager; older and OEM devices open the system default-app page.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val roleManager = activity.getSystemService(RoleManager::class.java)
-            if (roleManager?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true) {
-                if (roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)) {
+            if (roleManager != null) {
+                val roleHeld = runCatching {
+                    roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER) &&
+                        roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)
+                }.getOrDefault(false)
+                if (roleHeld) {
                     toastText = "Mila Browse is already the default browser"
                     return
                 }
-                val openedRoleChooser = runCatching {
-                    activity.startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
-                }.isSuccess
-                if (openedRoleChooser) {
-                    toastText = "Choose Mila Browse as your default browser"
-                    return
+                val roleIntent = runCatching {
+                    roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
+                }.getOrNull()
+                if (roleIntent != null) {
+                    val openedRoleChooser = runCatching {
+                        activity.startActivity(roleIntent)
+                    }.isSuccess
+                    if (openedRoleChooser) {
+                        toastText = "Choose Mila Browse as your default browser"
+                        return
+                    }
                 }
             }
         }
-        val openedSettings = runCatching {
-            activity.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-        }.isSuccess
-        if (openedSettings) {
-            toastText = "Open Default apps > Browser app and choose Mila Browse"
+        val fallbackIntents = listOf(
+            Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+            Intent("android.settings.BROWSER_SETTINGS"),
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${activity.packageName}")
+            )
+        )
+        val opened = fallbackIntents.any { intent ->
+            runCatching { activity.startActivity(intent) }.isSuccess
         }
-        if (!openedSettings) {
-            val openedAppDetails = runCatching {
-                activity.startActivity(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:${activity.packageName}")
-                    )
-                )
-            }.isSuccess
-            if (!openedAppDetails) {
-                toastText = "Couldn't open Android default-app settings. Open Settings > Apps > Default apps > Browser app to choose Mila Browse"
-            }
+        toastText = if (opened) {
+            "Open Default apps > Browser app and choose Mila Browse"
+        } else {
+            "Couldn't open Android default-app settings. Open Settings > Apps > Default apps > Browser app to choose Mila Browse"
         }
     }
 
@@ -8241,6 +8341,7 @@ class BrowserController(
     }
 
     fun dispose() {
+        stopNetworkReconnectMonitor()
         activityResumed = false
         activityHasWindowFocus = false
         detachDownloadObservers()

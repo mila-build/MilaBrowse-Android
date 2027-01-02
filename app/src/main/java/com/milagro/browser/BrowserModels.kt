@@ -1090,7 +1090,11 @@ internal fun normalizeBrowserInput(input: String, searchEngine: String): String 
         }
     }
 
-    val encodedQuery = java.net.URLEncoder.encode(value, "UTF-8")
+    return milaSearchUrl(searchEngine, value)
+}
+
+internal fun milaSearchUrl(searchEngine: String, query: String): String {
+    val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
     val searchBase = when (searchEngine) {
         "Bing" -> "https://www.bing.com/search?q="
         "DuckDuckGo" -> "https://duckduckgo.com/?q="
@@ -1101,6 +1105,41 @@ internal fun normalizeBrowserInput(input: String, searchEngine: String): String 
         else -> "https://www.google.com/search?q="
     }
     return searchBase + encodedQuery
+}
+
+/** Autocomplete endpoint that returns the first entry plus an array of suggestions. */
+internal fun milaSuggestUrl(searchEngine: String, query: String): String {
+    val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+    return when (searchEngine) {
+        "Bing" -> "https://api.bing.com/osjson.aspx?query=$encoded"
+        "DuckDuckGo" -> "https://duckduckgo.com/ac/?type=list&q=$encoded"
+        "Brave" -> "https://search.brave.com/api/suggest?q=$encoded"
+        "Yahoo" -> "https://search.yahoo.com/sugg/os?command=$encoded&output=json"
+        "Yandex" -> "https://suggest.yandex.com/suggest-ff.cgi?part=$encoded"
+        else -> "https://suggestqueries.google.com/complete/search?client=firefox&q=$encoded"
+    }
+}
+
+/** Parse search-engine autocomplete JSON and keep plain suggestion strings only. */
+internal fun parseMilaSuggestions(body: String, limit: Int = 6): List<String> {
+    if (body.isBlank() || limit <= 0) return emptyList()
+    val result = mutableListOf<String>()
+    runCatching {
+        val root = org.json.JSONTokener(body).nextValue() as? org.json.JSONArray ?: return@runCatching
+        val items = root.optJSONArray(1) ?: return@runCatching
+        for (index in 0 until items.length()) {
+            val text = when (val value = items.opt(index)) {
+                is String -> value
+                is org.json.JSONObject -> value.optString("phrase").ifBlank { value.optString("value") }
+                else -> ""
+            }.trim()
+            if (text.isNotBlank() && result.none { it.equals(text, ignoreCase = true) }) {
+                result.add(text)
+                if (result.size >= limit) break
+            }
+        }
+    }
+    return result
 }
 
 internal fun paletteColorAt(index: Int): Int =

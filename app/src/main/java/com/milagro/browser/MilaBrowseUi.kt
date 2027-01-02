@@ -603,7 +603,13 @@ private fun MilaCompactDialog(
         colorScheme = dialogScheme,
         motionScheme = LocalMilaMotionScheme.current
     ) {
-    Dialog(onDismissRequest = onDismissRequest) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.DialogProperties(
+            decorFitsSystemWindows = false,
+            usePlatformDefaultWidth = true
+        )
+    ) {
         MilaDialogSurface(
             modifier = Modifier.fillMaxWidth().imePadding(),
             shape = shape,
@@ -903,7 +909,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             // Without this, a toast written after offerUndo hides the only way
             // to undo a delete or a closed tab.
             val showToast = hasAction ||
-                (controller.pendingUndoCount == 0 && shouldShowMilaFeedback(message, false))
+                (controller.pendingUndoCount == 0 && controller.warningsEnabled &&
+                    shouldShowMilaFeedback(message, false))
             if (!showToast) {
                 controller.consumeToast()
                 return@LaunchedEffect
@@ -1456,12 +1463,6 @@ private fun OmniboxLoadingIndicator(
         )
         drawRoundRect(brush = fillBrush, topLeft = Offset(startX, 0f),
             size = Size(fillWidth, size.height), cornerRadius = radius)
-        if (!indeterminate && normalized < 0.995f) {
-            val edgeWidth = MilaTokens.Space.dp2.toPx()
-            drawRoundRect(color = accent.copy(alpha = 0.72f),
-                topLeft = Offset((fillWidth - edgeWidth).coerceAtLeast(0f), size.height * 0.12f),
-                size = Size(edgeWidth, size.height * 0.76f), cornerRadius = CornerRadius(edgeWidth))
-        }
     }
 }
 
@@ -1538,6 +1539,12 @@ private fun BrowserScreen(controller: BrowserController) {
         }
     }
 
+    val bottomToolbarHeight = if (controller.activeToolbarDensity == "Compact") {
+        MilaTokens.Space.dp52
+    } else {
+        MilaTokens.Space.dp60
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (isBrowserScreen && !isNewTab && (toolbarOnTop || splitToolbar)) {
             key("browser-toolbar") {
@@ -1551,19 +1558,6 @@ private fun BrowserScreen(controller: BrowserController) {
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.background)
-                .pointerInput(addressEditing) {
-                    if (addressEditing) {
-                        awaitEachGesture {
-                            // Observe the first down without consuming it. The page
-                            // still receives the tap, and URL editing closes at once.
-                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            if (shouldDismissAddressEditorOnGesture(0f, viewConfiguration.touchSlop)) {
-                                addressEditing = false
-                                pageFocusManager.clearFocus()
-                            }
-                        }
-                    }
-                }
         ) {
             // Keep the native host attached. Routes and New Tab only hide
             // this same FrameLayout, preserving the selected WebView instance.
@@ -1601,6 +1595,21 @@ private fun BrowserScreen(controller: BrowserController) {
                     controller.bindWebViewHost(refreshLayout.contentHost, tab)
                 }
             )
+            if (addressEditing) {
+                // While the omnibox is editing, the page must not receive taps.
+                // This scrim closes editing without interacting with the page.
+                Box(
+                    Modifier.fillMaxSize().zIndex(2.5f).pointerInput(Unit) {
+                        detectTapGestures(onTap = {
+                            // A drag or swipe must not end editing; only a real tap does.
+                            if (shouldDismissAddressEditorOnGesture(0f, viewConfiguration.touchSlop)) {
+                                addressEditing = false
+                                pageFocusManager.clearFocus()
+                            }
+                        })
+                    }
+                )
+            }
             if (isNewTab) {
                 // Keep New Tab composed while the editor owns focus. A swipe or
                 // keyboard dismissal only changes visibility; it never recreates
@@ -1634,27 +1643,33 @@ private fun BrowserScreen(controller: BrowserController) {
             }
         }
 
-        if (isBrowserScreen && !isNewTab && toolbarOnBottom) {
-            key("browser-toolbar") {
-                AddressToolbar(
-                    controller = controller,
-                    editingAddress = addressEditing,
-                    onEditingAddressChange = { addressEditing = it },
-                    // Move only the bottom toolbar above the keyboard. The WebView
-                    // stays at full height behind the IME, like Chrome.
-                    modifier = Modifier.imePadding()
-                )
-            }
-        } else if (isBrowserScreen && !isNewTab && splitToolbar) {
+        if (isBrowserScreen && !isNewTab && (toolbarOnBottom || splitToolbar)) {
+            Spacer(Modifier.height(bottomToolbarHeight + MilaTokens.Space.dp10))
+        }
+    }
+    if (isBrowserScreen && !isNewTab && toolbarOnBottom) {
+        key("browser-toolbar") {
+            AddressToolbar(
+                controller = controller,
+                editingAddress = addressEditing,
+                onEditingAddressChange = { addressEditing = it },
+                // The toolbar floats above the IME as an overlay so the WebView
+                // is not resized on every keyboard frame.
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()
+            )
+        }
+    } else if (isBrowserScreen && !isNewTab && splitToolbar) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             BrowserActionsPill(controller) {
                 addressEditing = false
                 pageFocusManager.clearFocus()
             }
         }
     }
+    }
 
     val pendingAppLink = controller.pendingExternalAppLink
-    if (isBrowserScreen && pendingAppLink != null) {
+    if (isBrowserScreen && pendingAppLink != null && controller.dialogsEnabled) {
         MilaCompactDialog(
             onDismissRequest = controller::dismissPendingExternalAppLink,
             title = { Text("Open in another app?") },
@@ -1678,7 +1693,7 @@ private fun BrowserScreen(controller: BrowserController) {
     }
 
     val pendingDownload = controller.pendingDownloadConfirmation
-    if (pendingDownload != null) {
+    if (pendingDownload != null && controller.dialogsEnabled) {
         MilaCompactDialog(
             onDismissRequest = controller::dismissPendingDownload,
             headerIcon = Icons.Default.Download,
@@ -1704,7 +1719,7 @@ private fun BrowserScreen(controller: BrowserController) {
         )
     }
 
-    if (controller.downloadProgressDialogVisible) {
+    if (controller.downloadProgressDialogVisible && controller.dialogsEnabled) {
         val activeDownload = controller.downloadProgressItemForCurrentProfile()
         if (activeDownload == null) {
             LaunchedEffect(Unit) {
@@ -2071,6 +2086,9 @@ private fun AddressToolbar(
     var searchEngineMenuExpanded by rememberSaveable(tab.id) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val addressDisplayText = toolbarAddressDisplayText(tab, controller.addressDisplayMode)
+    val currentFavicon = remember(tab.id, controller.pageFaviconRevision) {
+        controller.pageFaviconForTab(tab.id)
+    }
     val context = LocalContext.current
     val addressTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val addressHintColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
@@ -2392,27 +2410,24 @@ private fun AddressToolbar(
                                     Icon(Icons.Default.Mic, contentDescription = "Voice input", modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17)))
                                 }
                             }
+                            // The website icon sits inside the omnibox at its right end,
+                            // mirroring the search engine icon on the left.
+                            if (controller.activeToolbarShowPageIcon && tab.url != "about:blank") {
+                                currentFavicon?.let { favicon ->
+                                    Image(
+                                        bitmap = favicon.asImageBitmap(),
+                                        contentDescription = "Current website icon",
+                                        modifier = Modifier.padding(horizontal = MilaTokens.Space.dp5)
+                                            .size(milaIconSize(MilaTokens.Space.dp18)).clip(CircleShape)
+                                    )
+                                }
+                            }
                             }
                         }
                     }
 
                     if (!editingAddress && controller.showTabGroupInOmnibox) {
                         TabGroupSwitcher(controller)
-                    }
-
-                    if (toolbarNavigationActionsVisible && controller.activeToolbarShowPageIcon &&
-                        tab.url != "about:blank" && !editingAddress
-                    ) {
-                        val currentFavicon = remember(tab.id, controller.pageFaviconRevision) {
-                            controller.pageFaviconForTab(tab.id)
-                        }
-                        if (currentFavicon != null) {
-                            Image(
-                                bitmap = currentFavicon.asImageBitmap(),
-                                contentDescription = "Current website icon",
-                                modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18)).clip(CircleShape)
-                            )
-                        }
                     }
 
                     if (toolbarNavigationActionsVisible &&
@@ -2522,30 +2537,65 @@ private fun OmniboxSuggestionsPopup(
     onChoose: (MilaOmniboxSuggestion) -> Unit
 ) {
     val query = queryState.value
-    val suggestions = remember(
+    val trimmedQuery = query.trim()
+    val localSuggestions = remember(
         query,
         editingAddress,
         controller.addressSuggestionsEnabled,
-        controller.searchEngine,
         controller.activeProfileId
+    ) {
+        if (!editingAddress || !controller.addressSuggestionsEnabled || trimmedQuery.length < 2) {
+            emptyList()
+        } else {
+            controller.localOmniboxSuggestions(query)
+        }
+    }
+    val suggestionRequestKey = "$trimmedQuery|$editingAddress|${controller.addressSuggestionsEnabled}|${controller.searchEngine}"
+    val remoteSuggestions by produceState(
+        emptyList<String>(),
+        suggestionRequestKey
+    ) {
+        value = if (
+            editingAddress && controller.addressSuggestionsEnabled && trimmedQuery.length >= 2
+        ) {
+            fetchMilaSearchSuggestions(controller.searchEngine, trimmedQuery)
+        } else {
+            emptyList()
+        }
+    }
+    val suggestions = remember(
+        trimmedQuery,
+        editingAddress,
+        controller.addressSuggestionsEnabled,
+        controller.searchEngine,
+        localSuggestions,
+        remoteSuggestions
     ) {
         if (!editingAddress || !controller.addressSuggestionsEnabled || query.isBlank()) {
             emptyList()
         } else {
             buildList {
-                controller.localOmniboxSuggestions(query).forEach(::add)
-                val trimmed = query.trim()
-                if (trimmed.isNotBlank()) {
-                    add(
-                        0,
-                        MilaOmniboxSuggestion(
-                            title = trimmed,
-                            url = trimmed,
-                            source = "Search",
-                            subtitle = "Search with ${controller.searchEngine}"
-                        )
+                add(
+                    MilaOmniboxSuggestion(
+                        title = trimmedQuery,
+                        url = trimmedQuery,
+                        source = "Search",
+                        subtitle = "Search with ${controller.searchEngine}"
                     )
+                )
+                remoteSuggestions.forEach { text ->
+                    if (size < 6 && !text.equals(trimmedQuery, ignoreCase = true)) {
+                        add(
+                            MilaOmniboxSuggestion(
+                                title = text,
+                                url = milaSearchUrl(controller.searchEngine, text),
+                                source = "Search",
+                                subtitle = "Search with ${controller.searchEngine}"
+                            )
+                        )
+                    }
                 }
+                localSuggestions.forEach(::add)
             }
         }
     }
@@ -2587,12 +2637,6 @@ private fun OmniboxSuggestionsPopup(
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17))
                             )
-                            "Open tab" -> Icon(
-                                Icons.Default.Tab,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp17))
-                            )
                             else -> Icon(
                                 Icons.Default.History,
                                 contentDescription = null,
@@ -2619,6 +2663,33 @@ private fun OmniboxSuggestionsPopup(
                 }
             }
         }
+    }
+}
+
+private suspend fun fetchMilaSearchSuggestions(engine: String, query: String): List<String> {
+    // Short debounce: a new keystroke cancels this coroutine before the request.
+    delay(110L)
+    return withContext(Dispatchers.IO) {
+        runCatching {
+            val connection = (java.net.URL(milaSuggestUrl(engine, query)).openConnection()
+                as java.net.HttpURLConnection).apply {
+                connectTimeout = 2500
+                readTimeout = 2500
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Android) MilaBrowse")
+            }
+            try {
+                if (connection.responseCode in 200..299) {
+                    val body = connection.inputStream.bufferedReader(Charsets.UTF_8)
+                        .use { it.readText() }
+                    parseMilaSuggestions(body, 6)
+                } else {
+                    emptyList()
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrDefault(emptyList())
     }
 }
 
@@ -2663,65 +2734,87 @@ private fun BrowserActionsPill(controller: BrowserController, onLeaveAddressEdit
             Color(gradient.endColor.toInt()).copy(alpha = 0.07f)
         )
     )
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = MilaTokens.Space.dp16, vertical = MilaTokens.Space.dp5)
-            .semantics { contentDescription = "Floating browser actions toolbar" },
-        shape = milaCorner(MilaTokens.Space.dp26),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-        shadowElevation = MilaTokens.Space.dp1,
-        border = androidx.compose.foundation.BorderStroke(MilaTokens.Space.dp0_8, borderBrush)
-    ) {
-        Row(
-            Modifier.fillMaxWidth().height(height).background(fillBrush).padding(horizontal = MilaTokens.Space.dp8),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+    // Same surface, spacing and icon metrics as the address toolbar.
+    Box(Modifier.fillMaxWidth().padding(horizontal = MilaTokens.Space.dp16, vertical = MilaTokens.Space.dp5)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth()
+                .semantics { contentDescription = "Floating browser actions toolbar" },
+            shape = milaCorner(MilaTokens.Space.dp26),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+            shadowElevation = MilaTokens.Space.dp4,
+            border = androidx.compose.foundation.BorderStroke(MilaTokens.Space.dp0_8, borderBrush)
         ) {
-            if (controller.activeToolbarShowHome) IconButton(
-                onClick = { onLeaveAddressEdit(); controller.goHome() },
-                modifier = Modifier.size(MilaTokens.Space.dp36)
+            Row(
+                Modifier.fillMaxWidth().height(height).background(fillBrush)
+                    .padding(horizontal = MilaTokens.Space.dp8),
+                horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp3),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.Home, contentDescription = "Home", modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp19)))
-            }
-            if (controller.activeToolbarShowBack) {
-                IconButton(
-                    onClick = { onLeaveAddressEdit(); controller.goBackOrPreviousTab() },
-                    enabled = controller.canNavigateBack,
-                    modifier = Modifier.size(MilaTokens.Space.dp36)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
-                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp19)))
-                }
-            }
-            val showStopLoading = tab?.loading == true && controller.showStopLoadingButton
-            if ((controller.activeToolbarShowReload || showStopLoading) &&
-                tab?.url != "about:blank"
-            ) {
-                IconButton(
-                    onClick = {
-                        onLeaveAddressEdit()
-                        if (showStopLoading) controller.stopCurrentPageLoading()
-                        else controller.reload()
-                    },
-                    modifier = Modifier.size(MilaTokens.Space.dp36).semantics {
-                        contentDescription = if (showStopLoading) "Stop loading" else "Reload"
-                    }
+                if (controller.activeToolbarShowHome) IconButton(
+                    onClick = { onLeaveAddressEdit(); controller.goHome() },
+                    modifier = Modifier.size(MilaTokens.Space.dp44)
                 ) {
                     Icon(
-                        if (showStopLoading) Icons.Default.Close else Icons.Default.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
+                        Icons.Outlined.Home,
+                        contentDescription = "Home",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp22))
                     )
                 }
-            }
-            if (controller.activeToolbarShowTabs) {
-                TabsCounterButton(controller.tabsForCurrentProfile().size) {
-                    onLeaveAddressEdit()
-                    controller.openTabsManager()
+                if (controller.activeToolbarShowBack) {
+                    IconButton(
+                        onClick = { onLeaveAddressEdit(); controller.goBackOrPreviousTab() },
+                        enabled = controller.canNavigateBack,
+                        modifier = Modifier.size(MilaTokens.Space.dp38)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp20))
+                        )
+                    }
                 }
-            }
-            IconButton(onClick = { onLeaveAddressEdit(); controller.openBrowserMenu() }, modifier = Modifier.size(MilaTokens.Space.dp36)) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More tools",
-                    modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp20)))
+                Spacer(Modifier.weight(1f))
+                val showStopLoading = tab?.loading == true && controller.showStopLoadingButton
+                if ((controller.activeToolbarShowReload || showStopLoading) &&
+                    tab?.url != "about:blank"
+                ) {
+                    IconButton(
+                        onClick = {
+                            onLeaveAddressEdit()
+                            if (showStopLoading) controller.stopCurrentPageLoading()
+                            else controller.reload()
+                        },
+                        modifier = Modifier.size(MilaTokens.Space.dp34).semantics {
+                            contentDescription = if (showStopLoading) "Stop loading" else "Reload"
+                        }
+                    ) {
+                        Icon(
+                            if (showStopLoading) Icons.Default.Close else Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp18))
+                        )
+                    }
+                }
+                if (controller.activeToolbarShowTabs) {
+                    TabsCounterButton(controller.tabsForCurrentProfile().size) {
+                        onLeaveAddressEdit()
+                        controller.openTabsManager()
+                    }
+                }
+                IconButton(
+                    onClick = { onLeaveAddressEdit(); controller.openBrowserMenu() },
+                    modifier = Modifier.size(MilaTokens.Space.dp34)
+                ) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = "More tools",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(milaIconSize(MilaTokens.Space.dp20))
+                    )
+                }
             }
         }
     }
@@ -3475,7 +3568,8 @@ private fun ProfileEditorSheet(controller: BrowserController) {
     Column(
         Modifier
             .fillMaxWidth()
-            .imePadding()
+            // The sheet host already applies IME insets; adding them twice
+            // made the editor jump while the keyboard opened and closed.
             .heightIn(max = MilaTokens.Layout.Profile.editorMaxHeight)
             .padding(horizontal = MilaTokens.Layout.Profile.editorInset)
             .padding(bottom = MilaTokens.Layout.Profile.editorBottomInset),
@@ -3486,7 +3580,10 @@ private fun ProfileEditorSheet(controller: BrowserController) {
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .then(if (LocalMilaAnimationsEnabled.current) Modifier.animateContentSize(
-                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 280f)
+                    animationSpec = tween(
+                        durationMillis = MilaTokens.Motion.transition,
+                        easing = FastOutSlowInEasing
+                    )
                 ) else Modifier)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(MilaTokens.Layout.Profile.editorSectionGap)
@@ -4135,6 +4232,16 @@ private fun SettingsScreen(controller: BrowserController) {
                         "Pop-up windows", null, controller.popupsEnabled,
                         onChange = controller::updatePopupsEnabled,
                         helpText = "Allow websites to request opening additional windows and tabs."
+                    )
+                    SettingSwitch(
+                        "Dialogs", null, controller.dialogsEnabled,
+                        onChange = controller::updateDialogsEnabled,
+                        helpText = "Show in-app confirmation dialogs for downloads, external apps and other actions."
+                    )
+                    SettingSwitch(
+                        "Warnings and notices", null, controller.warningsEnabled,
+                        onChange = controller::updateWarningsEnabled,
+                        helpText = "Show warning and status messages for actions and errors."
                     )
                     SettingSwitch(
                         "Load images", null, controller.imagesEnabled,
@@ -7040,7 +7147,13 @@ private fun ProfileMoreToolsContent(
         )
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7)) {
+    Column(
+        Modifier.fillMaxWidth()
+            .then(if (LocalMilaAnimationsEnabled.current) Modifier.animateContentSize(
+                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
+            ) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7)
+    ) {
         Text(
             controller.activeProfile?.name ?: "Current profile",
             modifier = Modifier.padding(start = MilaTokens.Space.dp2),
@@ -7127,17 +7240,7 @@ private fun ProfileMoreToolsContent(
             }
         }
 
-        MilaAnimatedVisibility(
-            visible = expandedGroup.isNotBlank(),
-            enter = expandVertically(
-                expandFrom = Alignment.Top,
-                animationSpec = spring(dampingRatio = 0.92f, stiffness = MilaTokens.Motion.springStiffness)
-            ) + fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)),
-            exit = shrinkVertically(
-                shrinkTowards = Alignment.Top,
-                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing))
-        ) {
+        if (expandedGroup.isNotBlank()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = milaCorner(MilaTokens.Space.dp15),
@@ -8556,32 +8659,10 @@ private fun SharedSheetContent(
         targetState = sheetContent,
         transitionSpec = {
             if (animationsEnabled) {
-                val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(180)
-                (
-                    (fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) +
-                        slideInVertically(
-                            animationSpec = spring(
-                                dampingRatio = 0.9f,
-                                stiffness = MilaTokens.Motion.springStiffness
-                            ),
-                            initialOffsetY = { height -> height / 4 }
-                        )) togetherWith
-                        (fadeOut(tween(durationMillis = fadeMillis / 2, easing = FastOutSlowInEasing)) +
-                            slideOutVertically(
-                                animationSpec = tween(
-                                    durationMillis = fadeMillis / 2,
-                                    easing = FastOutSlowInEasing
-                                ),
-                                targetOffsetY = { height -> height / 4 }
-                            ))
-                ).using(
-                    SizeTransform(clip = false) { _, _ ->
-                        tween(
-                            durationMillis = MilaTokens.Motion.transition.coerceAtMost(180),
-                            easing = FastOutSlowInEasing
-                        )
-                    }
-                )
+                val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(150)
+                (fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) togetherWith
+                    fadeOut(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)))
+                    .using(sizeTransform = null)
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
             }
@@ -8641,6 +8722,12 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         }
         ?: previewHost
 
+    val copyAction = ContextMenuAction("Copy link", Icons.Default.ContentCopy) {
+        controller.copyContextTextOrLink(kind = targetKind)
+    }
+    val downloadAction = ContextMenuAction("Download", Icons.Default.Download) {
+        controller.downloadContextResource(targetKind)
+    }
     val (primaryActions, additionalActions) = when (targetKind) {
         "Link" -> listOf(
             ContextMenuAction("Open", Icons.Default.OpenInBrowser) {
@@ -8649,16 +8736,15 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             ContextMenuAction("New tab", Icons.Default.Tab) {
                 controller.openContextInNewTab(kind = "Link")
             },
-            ContextMenuAction("Background", Icons.Default.OpenInBrowser) {
-                controller.openContextInNewTab(background = true, kind = "Link")
-            },
-            ContextMenuAction("Private", Icons.Default.VisibilityOff) {
-                controller.openContextInPrivate("Link")
-            },
-            ContextMenuAction("Copy link", Icons.Default.ContentCopy) {
-                controller.copyContextTextOrLink(kind = "Link")
-            }
+            copyAction
         ) to buildList {
+            add(downloadAction)
+            add(ContextMenuAction("Background", Icons.Default.OpenInBrowser) {
+                controller.openContextInNewTab(background = true, kind = "Link")
+            })
+            add(ContextMenuAction("Private", Icons.Default.VisibilityOff) {
+                controller.openContextInPrivate("Link")
+            })
             if (!context.linkLabel.isNullOrBlank()) {
                 add(ContextMenuAction("Copy text", Icons.Default.ContentCopy) {
                     controller.copyContextTextOrLink(copyText = true, kind = "Link")
@@ -8676,15 +8762,17 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             ContextMenuAction("New tab", Icons.Default.Tab) {
                 controller.openContextInNewTab(kind = "Video")
             },
+            copyAction
+        ) to listOf(
+            downloadAction,
+            ContextMenuAction("Background", Icons.Default.OpenInBrowser) {
+                controller.openContextInNewTab(kind = "Video")
+            },
             ContextMenuAction("Background", Icons.Default.OpenInBrowser) {
                 controller.openContextInNewTab(background = true, kind = "Video")
             },
             ContextMenuAction("Private", Icons.Default.VisibilityOff) {
                 controller.openContextInPrivate("Video")
-            }
-        ) to listOf(
-            ContextMenuAction("Copy link", Icons.Default.ContentCopy) {
-                controller.copyContextTextOrLink(kind = "Video")
             },
             ContextMenuAction("Share", Icons.Default.Share) {
                 controller.shareContextLink("Video")
@@ -8694,6 +8782,12 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             ContextMenuAction("Open", Icons.Default.OpenInBrowser) {
                 controller.openContextInCurrentTab("Image")
             },
+            ContextMenuAction("Share", Icons.Default.Share) {
+                controller.shareContextLink("Image")
+            },
+            copyAction
+        ) to listOf(
+            downloadAction,
             ContextMenuAction("New tab", Icons.Default.Tab) {
                 controller.openContextInNewTab(kind = "Image")
             },
@@ -8702,13 +8796,6 @@ private fun PageContextMenuSheet(controller: BrowserController) {
             },
             ContextMenuAction("Private", Icons.Default.VisibilityOff) {
                 controller.openContextInPrivate("Image")
-            },
-            ContextMenuAction("Copy link", Icons.Default.ContentCopy) {
-                controller.copyContextTextOrLink(kind = "Image")
-            }
-        ) to listOf(
-            ContextMenuAction("Share", Icons.Default.Share) {
-                controller.shareContextLink("Image")
             }
         )
         else -> emptyList<ContextMenuAction>() to emptyList()
@@ -8721,19 +8808,19 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         else -> Icons.Default.Image
     }
     Column(
-        Modifier.fillMaxWidth().padding(MilaTokens.Space.dp12),
-        verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)
+        Modifier.fillMaxWidth().padding(MilaTokens.Space.dp9),
+        verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp5)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = MilaTokens.Space.dp2),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp8)
+            horizontalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp7)
         ) {
             MilaIconOrb(
                 targetIcon,
                 tint = profileAccent,
-                size = MilaTokens.Space.dp32,
-                iconSize = MilaTokens.Space.dp16
+                size = MilaTokens.Space.dp26,
+                iconSize = MilaTokens.Space.dp13
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MilaTokens.Space.dp1)) {
                 Text(
@@ -8759,7 +8846,7 @@ private fun PageContextMenuSheet(controller: BrowserController) {
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
         ContextMenuActionRow(visibleActions)
-        if (primaryActions.isNotEmpty()) {
+        if (primaryActions.isNotEmpty() && additionalActions.isNotEmpty()) {
             MilaPillAction(
                 label = if (showMoreActions) "Less" else "More",
                 accent = profileAccent,
@@ -8780,13 +8867,6 @@ private fun PageContextMenuSheet(controller: BrowserController) {
                     )
                 },
                 onClick = { showMoreActions = !showMoreActions }
-            )
-        }
-        if (previewTarget.isNullOrBlank()) {
-            Text(
-                "This item is no longer available.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = MilaTokens.Type.microPlus
             )
         }
     }
