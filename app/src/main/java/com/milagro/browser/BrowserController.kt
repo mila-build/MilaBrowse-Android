@@ -6556,6 +6556,13 @@ class BrowserController(
         }
     }
 
+    /** An extension-less ZIP with AndroidManifest.xml and classes.dex is an APK. */
+    private fun isAndroidPackageArchive(file: File): Boolean = runCatching {
+        java.util.zip.ZipFile(file).use { zip ->
+            zip.getEntry("AndroidManifest.xml") != null && zip.getEntry("classes.dex") != null
+        }
+    }.getOrDefault(false)
+
     fun openDownload(item: MilaDownload) {
         if (item.status != "Complete") {
             toastText = if (privateMode) {
@@ -6585,25 +6592,39 @@ class BrowserController(
             item.mimeType
         }
 
-        // File existence checks and FileProvider's canonical-path resolution
-        // touch disk. Prepare the URI off-main, then launch the Android chooser.
+        // File existence checks, MIME sniffing and FileProvider's canonical-path
+        // resolution touch disk. Prepare the URI off-main, then launch Android's
+        // chooser for media/files and the package installer for APKs.
         ioScope.launch {
             val prepared = runCatching {
                 if (!file.isFile) throw IOException("Downloaded file is missing")
                 val uri = FileProvider.getUriForFile(activity, authority, file)
-                val extension = file.name.substringAfterLast('.', "")
-                val mimeType = if (extension.isNotBlank()) {
-                    android.webkit.MimeTypeMap.getSingleton()
-                        .getMimeTypeFromExtension(extension)
-                        ?: fallbackMime
-                        ?: URLConnection.guessContentTypeFromName(file.name)
-                        ?: "*/*"
-                } else {
-                    fallbackMime ?: URLConnection.guessContentTypeFromName(file.name) ?: "*/*"
+                val header = ByteArray(64).let { buffer ->
+                    file.inputStream().use { input ->
+                        val count = input.read(buffer)
+                        if (count > 0) buffer.copyOf(count) else ByteArray(0)
+                    }
                 }
-                Intent(Intent.ACTION_VIEW)
+                var mimeType = resolveDownloadOpenMimeType(file.name, fallbackMime, header)
+                val extension = file.name.substringAfterLast('.', "").lowercase()
+                if (mimeType == "application/zip" &&
+                    extension in setOf("", "zip", "bin", "dat", "download") &&
+                    isAndroidPackageArchive(file)
+                ) {
+                    mimeType = "application/vnd.android.package-archive"
+                }
+                val isPackage = mimeType == "application/vnd.android.package-archive"
+                val viewIntent = Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, mimeType)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    .apply { clipData = ClipData.newRawUri("download", uri) }
+                if (isPackage) {
+                    viewIntent
+                } else {
+                    Intent.createChooser(viewIntent, "Open with").apply {
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
             }
             withContext(Dispatchers.Main) {
                 if (activity.isFinishing || activity.isDestroyed) return@withContext

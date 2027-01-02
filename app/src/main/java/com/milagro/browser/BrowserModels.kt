@@ -290,6 +290,160 @@ internal fun safeDownloadFileName(rawName: String?): String =
 internal fun resolveDownloadFileName(url: String?, disposition: String?, mimeType: String?): String =
     com.milagro.browser.download.resolveDownloadFileName(url, disposition, mimeType)
 
+private val downloadMimeByExtension = mapOf(
+    "apk" to "application/vnd.android.package-archive",
+    "xapk" to "application/vnd.android.package-archive",
+    "apks" to "application/vnd.android.package-archive",
+    "pdf" to "application/pdf",
+    "zip" to "application/zip",
+    "gz" to "application/gzip",
+    "7z" to "application/x-7z-compressed",
+    "rar" to "application/vnd.rar",
+    "tar" to "application/x-tar",
+    "bz2" to "application/x-bzip2",
+    "iso" to "application/x-iso9660-image",
+    "epub" to "application/epub+zip",
+    "doc" to "application/msword",
+    "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xls" to "application/vnd.ms-excel",
+    "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "ppt" to "application/vnd.ms-powerpoint",
+    "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "json" to "application/json",
+    "xml" to "application/xml",
+    "js" to "text/javascript",
+    "html" to "text/html",
+    "htm" to "text/html",
+    "txt" to "text/plain",
+    "md" to "text/markdown",
+    "csv" to "text/csv",
+    "css" to "text/css",
+    "sql" to "application/sql",
+    "ics" to "text/calendar",
+    "wasm" to "application/wasm",
+    "png" to "image/png",
+    "jpg" to "image/jpeg",
+    "jpeg" to "image/jpeg",
+    "gif" to "image/gif",
+    "webp" to "image/webp",
+    "svg" to "image/svg+xml",
+    "avif" to "image/avif",
+    "bmp" to "image/bmp",
+    "heic" to "image/heic",
+    "heif" to "image/heic",
+    "mp3" to "audio/mpeg",
+    "wav" to "audio/wav",
+    "ogg" to "audio/ogg",
+    "oga" to "audio/ogg",
+    "opus" to "audio/ogg",
+    "m4a" to "audio/mp4",
+    "aac" to "audio/aac",
+    "flac" to "audio/flac",
+    "amr" to "audio/amr",
+    "mid" to "audio/midi",
+    "midi" to "audio/midi",
+    "wma" to "audio/x-ms-wma",
+    "mp4" to "video/mp4",
+    "m4v" to "video/mp4",
+    "webm" to "video/webm",
+    "mkv" to "video/x-matroska",
+    "mov" to "video/quicktime",
+    "3gp" to "video/3gpp",
+    "3g2" to "video/3gpp2",
+    "avi" to "video/x-msvideo",
+    "mpg" to "video/mpeg",
+    "mpeg" to "video/mpeg",
+    "ts" to "video/mp2t",
+    "flv" to "video/x-flv",
+    "wmv" to "video/x-ms-wmv",
+    "ttf" to "font/ttf",
+    "otf" to "font/otf",
+    "woff" to "font/woff",
+    "woff2" to "font/woff2",
+    "torrent" to "application/x-bittorrent"
+)
+
+private val genericDownloadMimeTypes = setOf(
+    "", "application/octet-stream", "binary/octet-stream", "application/x-download",
+    "application/download", "application/force-download", "application/unknown",
+    "application/zip-compressed", "*/*", "application/*", "multipart/x-mixed-replace"
+)
+
+internal fun downloadMimeTypeFromExtension(fileName: String): String? {
+    val extension = fileName.substringAfterLast('.', "").lowercase()
+    return downloadMimeByExtension[extension]
+}
+
+internal fun isGenericDownloadMimeType(value: String?): Boolean =
+    value.orEmpty().substringBefore(';').trim().lowercase() in genericDownloadMimeTypes
+
+private fun ByteArray.matchesAscii(start: Int, text: String): Boolean {
+    if (start < 0 || start + text.length > size) return false
+    for (index in text.indices) {
+        if ((this[start + index].toInt() and 0xFF) != text[index].code) return false
+    }
+    return true
+}
+
+private fun ByteArray.unsigned(index: Int): Int =
+    if (index in indices) this[index].toInt() and 0xFF else -1
+
+/** Detect common binary formats from their file signature when the name has no usable extension. */
+internal fun sniffDownloadMimeType(header: ByteArray?, fileName: String = ""): String? {
+    if (header == null || header.isEmpty()) return null
+    val extension = fileName.substringAfterLast('.', "").lowercase()
+    return when {
+        header.matchesAscii(0, "%PDF-") -> "application/pdf"
+        header.matchesAscii(0, "PK\u0003\u0004") || header.matchesAscii(0, "PK\u0005\u0006") -> "application/zip"
+        header.matchesAscii(0, "Rar!") -> "application/vnd.rar"
+        header.matchesAscii(0, "7z\u00BC\u00AF\u0027\u001C") -> "application/x-7z-compressed"
+        header.unsigned(0) == 0x1F && header.unsigned(1) == 0x8B -> "application/gzip"
+        header.matchesAscii(0, "BZh") -> "application/x-bzip2"
+        header.unsigned(0) == 0x89 && header.matchesAscii(1, "PNG\r\n\u001A\n") -> "image/png"
+        header.unsigned(0) == 0xFF && header.unsigned(1) == 0xD8 && header.unsigned(2) == 0xFF -> "image/jpeg"
+        header.matchesAscii(0, "GIF87a") || header.matchesAscii(0, "GIF89a") -> "image/gif"
+        header.matchesAscii(0, "BM") && extension in setOf("bmp", "dib") -> "image/bmp"
+        header.matchesAscii(0, "fLaC") -> "audio/flac"
+        header.matchesAscii(0, "OggS") -> if (extension in setOf("ogv", "video")) "video/ogg" else "audio/ogg"
+        header.matchesAscii(0, "ID3") ||
+            (header.unsigned(0) == 0xFF && (header.unsigned(1) and 0xE0) == 0xE0) -> "audio/mpeg"
+        header.matchesAscii(0, "RIFF") && header.matchesAscii(8, "WEBP") -> "image/webp"
+        header.matchesAscii(0, "RIFF") && header.matchesAscii(8, "WAVE") -> "audio/wav"
+        header.matchesAscii(0, "RIFF") && header.matchesAscii(8, "AVI ") -> "video/x-msvideo"
+        header.unsigned(0) == 0x1A && header.unsigned(1) == 0x45 &&
+            header.unsigned(2) == 0xDF && header.unsigned(3) == 0xA3 ->
+            if (extension == "webm") "video/webm" else "video/x-matroska"
+        header.matchesAscii(4, "ftyp") -> {
+            val brand = if (header.size >= 12) String(header, 8, 4, Charsets.ISO_8859_1) else ""
+            when {
+                brand == "M4A " || brand == "M4B " -> "audio/mp4"
+                brand == "qt  " -> "video/quicktime"
+                brand in setOf("heic", "heix", "hevc", "mif1", "msf1") -> "image/heic"
+                brand in setOf("avif", "avis") -> "image/avif"
+                brand.startsWith("3gp") || brand.startsWith("3g2") -> "video/3gpp"
+                else -> "video/mp4"
+            }
+        }
+        else -> null
+    }
+}
+
+/** Pick a concrete MIME type for opening a finished download from its name, header and declared type. */
+internal fun resolveDownloadOpenMimeType(
+    fileName: String,
+    declaredMimeType: String?,
+    headerBytes: ByteArray? = null
+): String {
+    downloadMimeTypeFromExtension(fileName)?.let { return it }
+    val declared = declaredMimeType.orEmpty().substringBefore(';').trim().lowercase()
+    val concreteDeclared = declared.takeIf {
+        it.contains('/') && !it.endsWith("/*") && !isGenericDownloadMimeType(it)
+    }
+    val sniffed = sniffDownloadMimeType(headerBytes, fileName)
+    if (sniffed != null && (concreteDeclared == null || sniffed != "application/zip")) return sniffed
+    return concreteDeclared ?: sniffed ?: "*/*"
+}
+
 internal fun normalizeStoredScriptProfile(profileId: String, privateMode: Boolean, defaultProfileId: String): String =
     if (!privateMode && profileId == "global") defaultProfileId else profileId
 
