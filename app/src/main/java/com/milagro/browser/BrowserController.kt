@@ -381,6 +381,7 @@ class BrowserController(
     var darkMode by mutableStateOf(false)
     var themeMode by mutableStateOf("System")
     var dynamicPalette by mutableStateOf(false)
+    var softUiEnabled by mutableStateOf(false)
     var showTabPreviews by mutableStateOf(true)
     var showHomeQuickLinks by mutableStateOf(true)
     var showHomeSavedPages by mutableStateOf(true)
@@ -4844,7 +4845,7 @@ class BrowserController(
         }
         val now = android.os.SystemClock.elapsedRealtime()
         if (tab.thumbnailPath != null && previewCaptureLastUrl[tab.id] == tab.url &&
-            now - (previewCaptureLastAt[tab.id] ?: 0L) < 1800L
+            now - (previewCaptureLastAt[tab.id] ?: 0L) < 900L
         ) {
             previewCaptureOutgoingTabs.remove(tab.id)
             complete()
@@ -4858,9 +4859,9 @@ class BrowserController(
         previewCaptureVersions[tab.id] = captureToken
         previewCaptureJobs.remove(tab.id)?.cancel()
 
-        val (previewWidth, previewHeight) = tabPreviewBitmapDimensions(view.width, view.height, targetWidth = 360)
+        val (previewWidth, previewHeight) = tabPreviewBitmapDimensions(view.width, view.height, targetWidth = 440)
         val bitmap = try {
-            createBitmap(previewWidth, previewHeight, Bitmap.Config.RGB_565)
+            createBitmap(previewWidth, previewHeight, Bitmap.Config.ARGB_8888)
         } catch (_: Throwable) {
             previewCaptureOutgoingTabs.remove(tab.id)
             complete()
@@ -4950,7 +4951,7 @@ class BrowserController(
                     throw IOException("Could not create tab preview directory")
                 }
                 val encoded = FileOutputStream(temporaryFile).use { output ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)
                 }
                 if (!encoded) {
                     temporaryFile.delete()
@@ -7527,6 +7528,7 @@ class BrowserController(
         themeMode = initialMilaThemeMode(prefs.getString("themeMode", null), legacyDarkMode)
         darkMode = resolveMilaDarkMode(themeMode, systemAppearanceIsDark())
         dynamicPalette = prefs.getBoolean("dynamicPalette", false)
+        softUiEnabled = prefs.getBoolean("softUiEnabled", false)
         showTabPreviews = prefs.getBoolean("showTabPreviews", true)
         showHomeQuickLinks = prefs.getBoolean("showHomeQuickLinks", true)
         showHomeSavedPages = prefs.getBoolean("showHomeSavedPages", true)
@@ -7801,7 +7803,8 @@ class BrowserController(
                     milaPalettes[activePaletteIndex].color.toInt(),
                     accentStrength
                 )
-            )
+            ),
+            softUi = softUiEnabled
         )
 
     private fun applyResolvedThemeMode() {
@@ -7990,6 +7993,12 @@ class BrowserController(
         if (webSurfaceColor != resolved) setWebSurfaceColor(resolved)
         toastText = "Accent strength: $normalized"
     }
+    fun updateSoftUiEnabled(value: Boolean) {
+        softUiEnabled = value
+        persistSetting("softUiEnabled", value)
+        val resolved = currentWebSurfaceColor()
+        if (webSurfaceColor != resolved) setWebSurfaceColor(resolved)
+    }
     fun setPalette(value: Int) {
         paletteIndex = value.coerceIn(0, milaPalettes.lastIndex)
         // The Settings palette is app-wide. Do not rewrite the active profile's
@@ -8114,6 +8123,7 @@ class BrowserController(
     fun restoreToolbarDefaults() {
         updateThemeMode("System")
         updateDynamicPalette(false)
+        updateSoftUiEnabled(false)
         paletteIndex = 0
         persistSetting("paletteIndex", paletteIndex)
         updateAccentStrength("Strong")

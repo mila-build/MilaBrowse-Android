@@ -400,6 +400,34 @@ internal object MilaThemeFactory {
             surfaceTint = accent
         )
 
+    /** Softer low-contrast surfaces, lighter borders and gentle background separation. */
+    fun softUi(scheme: ColorScheme, dark: Boolean, amoled: Boolean): ColorScheme {
+        val softTarget = if (dark) MilaTokens.Colors.lightSurface else MilaTokens.Colors.lightSurface
+        val background = if (amoled) scheme.background else milaBlendColor(
+            scheme.background, softTarget, if (dark) 0.10f else 0.30f
+        )
+        val surface = if (amoled) scheme.surface else milaBlendColor(
+            scheme.surface, softTarget, if (dark) 0.16f else 0.46f
+        )
+        val variant = milaBlendColor(
+            scheme.surfaceVariant, softTarget, if (dark) 0.18f else 0.38f
+        )
+        val outline = milaBlendColor(scheme.outline, surface, 0.34f)
+        val outlineVariant = milaBlendColor(scheme.outlineVariant, surface, 0.42f)
+        return scheme.copy(
+            background = background,
+            surface = surface,
+            surfaceVariant = variant,
+            outline = outline,
+            outlineVariant = outlineVariant,
+            surfaceContainerLowest = milaBlendColor(scheme.surfaceContainerLowest, surface, 0.40f),
+            surfaceContainerLow = milaBlendColor(scheme.surfaceContainerLow, surface, 0.42f),
+            surfaceContainer = milaBlendColor(scheme.surfaceContainer, surface, 0.44f),
+            surfaceContainerHigh = milaBlendColor(scheme.surfaceContainerHigh, surface, 0.46f),
+            surfaceContainerHighest = milaBlendColor(scheme.surfaceContainerHighest, surface, 0.48f)
+        )
+    }
+
     fun colorScheme(accent: Color, dark: Boolean, dynamicPalette: Boolean, amoled: Boolean): ColorScheme {
         val backgroundBase = when {
             !dark -> MilaTokens.Colors.lightBackground
@@ -475,19 +503,24 @@ internal fun resolveMilaSurfaceColor(
     themeMode: String,
     systemIsDark: Boolean,
     dynamicPalette: Boolean = false,
-    accent: Color = MilaTokens.Colors.defaultAccent
+    accent: Color = MilaTokens.Colors.defaultAccent,
+    softUi: Boolean = false
 ): Int {
     val dark = when (themeMode) {
         "Light" -> false
         "Dark", "AMOLED" -> true
         else -> systemIsDark
     }
-    return MilaThemeFactory.colorScheme(
+    val scheme = MilaThemeFactory.colorScheme(
         accent = accent,
         dark = dark,
         dynamicPalette = dynamicPalette,
         amoled = themeMode == "AMOLED"
-    ).background.toArgb()
+    )
+    val resolved = if (softUi) {
+        MilaThemeFactory.softUi(scheme, dark, themeMode == "AMOLED")
+    } else scheme
+    return resolved.background.toArgb()
 }
 
 internal val LocalMilaIconScale = compositionLocalOf { 0.88f }

@@ -52,6 +52,7 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.animateFloat
@@ -74,6 +75,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -369,29 +371,15 @@ private fun MilaAnimatedVisibility(
     visible: Boolean,
     enter: EnterTransition =
         fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
-            slideInVertically(
-                animationSpec = spring(
-                    dampingRatio = 0.9f,
-                    stiffness = MilaTokens.Motion.springStiffness
-                ),
-                initialOffsetY = { height -> height / 28 }
-            ) +
-            scaleIn(
-                animationSpec = spring(
-                    dampingRatio = 0.9f,
-                    stiffness = MilaTokens.Motion.springStiffness
-                ),
-                initialScale = 0.97f
+            expandVertically(
+                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
+                expandFrom = Alignment.Top
             ),
     exit: ExitTransition =
         fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
-            slideOutVertically(
+            shrinkVertically(
                 animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
-                targetOffsetY = { height -> -height / 36 }
-            ) +
-            scaleOut(
-                animationSpec = tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
-                targetScale = 0.985f
+                shrinkTowards = Alignment.Top
             ),
     content: @Composable () -> Unit
 ) {
@@ -709,6 +697,7 @@ private fun MilaCompactDialog(
 private fun MilaDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    properties: PopupProperties = PopupProperties(),
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
     val menuScheme = MilaThemeFactory.profileOverlay(
@@ -725,6 +714,7 @@ private fun MilaDropdownMenu(
             shape = milaCorner(MilaTokens.Space.dp16),
             containerColor = menuScheme.surface,
             shadowElevation = MilaTokens.Layout.Dialog.elevation,
+            properties = properties,
             content = content
         )
     }
@@ -800,12 +790,15 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
     val baseAccent = Color(globalPaletteAccent)
     val accent = Color(milaSoftProfileAccent(baseAccent.toArgb(), controller.accentStrength))
     val amoledTheme = controller.themeMode == "AMOLED"
-    val scheme = MilaThemeFactory.colorScheme(
+    val rawScheme = MilaThemeFactory.colorScheme(
         accent = accent,
         dark = controller.darkMode,
         dynamicPalette = controller.dynamicPalette,
         amoled = amoledTheme
     )
+    val scheme = if (controller.softUiEnabled) {
+        MilaThemeFactory.softUi(rawScheme, controller.darkMode, amoledTheme)
+    } else rawScheme
     // Apply global strength only at render time, preserving each profile's saved color.
     val profileBaseAccent = controller.activeProfile?.accent?.let(::Color) ?: accent
     val profileAccent = if (controller.privateMode || controller.activeProfile == null) accent
@@ -862,7 +855,9 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         // ModalBottomSheet keeps its state object after a swipe hides it. When
         // the shared Tools surface returns to Profiles, explicitly show that
         // same sheet again; otherwise the overlay stays invisibly dismissed.
-        if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES && !suppressReturn) {
+        if (wasToolsSheet && controller.sheet == MilaSheet.PROFILES && !suppressReturn &&
+            sheetState.currentValue != SheetValue.Expanded
+        ) {
             sheetState.show()
         }
     }
@@ -951,7 +946,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
                 themeMode = controller.themeMode,
                 systemIsDark = controller.darkMode,
                 dynamicPalette = controller.dynamicPalette,
-                accent = accent
+                accent = accent,
+                softUi = controller.softUiEnabled
             )
         )
         activity.window.statusBarColor = screenScheme.background.toArgb()
@@ -965,7 +961,8 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
         }
     }
 
-    val milaCornerScale = milaCornerScaleForStyle(controller.cornerStyle)
+    val baseCornerScale = milaCornerScaleForStyle(controller.cornerStyle)
+    val milaCornerScale = if (controller.softUiEnabled) baseCornerScale * 1.08f else baseCornerScale
     val milaShapes = MilaTokens.Shape.material(milaCornerScale)
     MaterialTheme(
         colorScheme = screenScheme,
@@ -978,7 +975,7 @@ fun MilaBrowseApp(controller: BrowserController, activity: ComponentActivity) {
             LocalMilaAnimationsEnabled provides !controller.reducedMotionEnabled,
             LocalMilaActionLabels provides (controller.actionLabelMode == "Small labels"),
             LocalMilaIconScale provides milaIconScaleForMode(controller.iconSizeMode),
-            LocalMilaCornerScale provides milaCornerScaleForStyle(controller.cornerStyle),
+            LocalMilaCornerScale provides milaCornerScale,
             LocalMilaProfileAccent provides profileAccent,
             LocalMilaMotionScheme provides activeMotionScheme,
             LocalMilaIconOrbEnabled provides (controller.activeProfile?.iconOrbEnabled ?: true),
@@ -1489,10 +1486,6 @@ private fun BrowserScreen(controller: BrowserController) {
     )
     val pageRefreshInProgress = controller.pageRefreshActive
     val pullRefreshActive = controller.isPullRefreshActive
-    val hideToolbarForScroll = controller.hideToolbarOnScroll &&
-        controller.isToolbarHiddenByScroll &&
-        !addressEditing &&
-        controller.sheet == MilaSheet.NONE
     val reducedMotionEnabled = controller.reducedMotionEnabled
     // The Material 3 indicator reads this state during layout/draw. Native drag
     // updates therefore invalidate the indicator, not the toolbar or browser route.
@@ -1551,16 +1544,12 @@ private fun BrowserScreen(controller: BrowserController) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (isBrowserScreen && !isNewTab && (toolbarOnTop || splitToolbar)) {
-            MilaAnimatedVisibility(visible = !hideToolbarForScroll) {
-                key("browser-toolbar") {
-                    AddressToolbar(
-                        controller = controller,
-                        editingAddress = addressEditing,
-                        onEditingAddressChange = { addressEditing = it },
-                        showNavigationActions = !splitToolbar
-                    )
-                }
-            }
+            TopBrowserToolbarHost(
+                controller = controller,
+                editingAddress = addressEditing,
+                onEditingAddressChange = { addressEditing = it },
+                showNavigationActions = !splitToolbar
+            )
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.background)
@@ -1654,20 +1643,11 @@ private fun BrowserScreen(controller: BrowserController) {
         }
     }
     if (isBrowserScreen && !isNewTab && toolbarOnBottom) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            MilaAnimatedVisibility(visible = !hideToolbarForScroll) {
-                key("browser-toolbar") {
-                    AddressToolbar(
-                        controller = controller,
-                        editingAddress = addressEditing,
-                        onEditingAddressChange = { addressEditing = it },
-                        // The toolbar floats above the IME as an overlay so the WebView
-                        // is not resized on every keyboard frame.
-                        modifier = Modifier.fillMaxWidth().imePadding()
-                    )
-                }
-            }
-        }
+        BottomBrowserToolbarHost(
+            controller = controller,
+            editingAddress = addressEditing,
+            onEditingAddressChange = { addressEditing = it }
+        )
     } else if (isBrowserScreen && !isNewTab && splitToolbar) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             BrowserActionsPill(controller) {
@@ -2075,6 +2055,75 @@ private fun AddressToolbarLoadingFill(
 }
 
 @Composable
+private fun TopBrowserToolbarHost(
+    controller: BrowserController,
+    editingAddress: Boolean,
+    onEditingAddressChange: (Boolean) -> Unit,
+    showNavigationActions: Boolean
+) {
+    val hidden = controller.hideToolbarOnScroll && controller.isToolbarHiddenByScroll &&
+        !editingAddress && controller.sheet == MilaSheet.NONE
+    // Hide with a light vertical collapse so the WebView viewport settles smoothly.
+    AnimatedVisibility(
+        visible = !hidden,
+        enter = fadeIn(tween(160, easing = FastOutSlowInEasing)) +
+            expandVertically(tween(180, easing = FastOutSlowInEasing), expandFrom = Alignment.Top),
+        exit = fadeOut(tween(120, easing = FastOutSlowInEasing)) +
+            shrinkVertically(tween(140, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
+    ) {
+        key("browser-toolbar") {
+            AddressToolbar(
+                controller = controller,
+                editingAddress = editingAddress,
+                onEditingAddressChange = onEditingAddressChange,
+                showNavigationActions = showNavigationActions
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.BottomBrowserToolbarHost(
+    controller: BrowserController,
+    editingAddress: Boolean,
+    onEditingAddressChange: (Boolean) -> Unit
+) {
+    val hidden = controller.hideToolbarOnScroll && controller.isToolbarHiddenByScroll &&
+        !editingAddress && controller.sheet == MilaSheet.NONE
+    val density = LocalDensity.current
+    // Slide only the overlay layer. No layout pass is needed for the WebView
+    // while the bottom toolbar hides or returns during scrolling.
+    val hiddenOffset by animateDpAsState(
+        targetValue = if (hidden) MilaTokens.Space.dp104 else MilaTokens.Space.dp0,
+        animationSpec = tween(160, easing = FastOutSlowInEasing),
+        label = "Bottom toolbar hide offset"
+    )
+    val hiddenAlpha by animateFloatAsState(
+        targetValue = if (hidden) 0f else 1f,
+        animationSpec = tween(120, easing = FastOutSlowInEasing),
+        label = "Bottom toolbar hide alpha"
+    )
+    Box(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .graphicsLayer {
+                translationY = with(density) { hiddenOffset.toPx() }
+                alpha = hiddenAlpha
+            }
+    ) {
+        key("browser-toolbar") {
+            AddressToolbar(
+                controller = controller,
+                editingAddress = editingAddress,
+                onEditingAddressChange = onEditingAddressChange,
+                // The toolbar floats above the IME as an overlay so the WebView
+                // is not resized on every keyboard frame.
+                modifier = Modifier.fillMaxWidth().imePadding()
+            )
+        }
+    }
+}
+
+@Composable
 private fun AddressToolbar(
     controller: BrowserController,
     editingAddress: Boolean,
@@ -2334,7 +2383,8 @@ private fun AddressToolbar(
                                 }
                                 MilaDropdownMenu(
                                     expanded = searchEngineMenuExpanded,
-                                    onDismissRequest = { searchEngineMenuExpanded = false }
+                                    onDismissRequest = { searchEngineMenuExpanded = false },
+                                    properties = PopupProperties(focusable = false)
                                 ) {
                                     engineOptions.forEach { engine ->
                                         DropdownMenuItem(
@@ -3003,11 +3053,6 @@ private fun SearchField(
                 Box(
                     modifier = Modifier.size(MilaTokens.Space.dp34).clip(CircleShape)
                         .milaButtonAction("Search engine $searchEngine", onClick = {
-                            // Close the Home keyboard first so the provider menu
-                            // floats in a stable position instead of jumping.
-                            keyboardController?.hide()
-                            searchInput.clearFocus()
-                            focusManager.clearFocus(force = true)
                             engineMenuExpanded = true
                         }),
                     contentAlignment = Alignment.Center
@@ -3016,7 +3061,8 @@ private fun SearchField(
                 }
                 MilaDropdownMenu(
                     expanded = engineMenuExpanded,
-                    onDismissRequest = { engineMenuExpanded = false }
+                    onDismissRequest = { engineMenuExpanded = false },
+                    properties = PopupProperties(focusable = false)
                 ) {
                     milaSearchEngineOptions.forEach { engine ->
                         DropdownMenuItem(
@@ -3116,14 +3162,14 @@ private fun MilaHomeTabPreview() {
 }
 
 private object MilaTabPreviewBitmapCache {
-    private val maxSizeBytes = (Runtime.getRuntime().maxMemory() / 24L)
-        .coerceIn(4L * 1024L * 1024L, 12L * 1024L * 1024L)
+    private val maxSizeBytes = (Runtime.getRuntime().maxMemory() / 16L)
+        .coerceIn(6L * 1024L * 1024L, 16L * 1024L * 1024L)
         .toInt()
     private val cache = object : LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(maxSizeBytes) {
         override fun sizeOf(
             key: String,
             value: androidx.compose.ui.graphics.ImageBitmap
-        ): Int = (value.width.toLong() * value.height.toLong() * 2L)
+        ): Int = (value.width.toLong() * value.height.toLong() * 4L)
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
     }
@@ -3186,25 +3232,19 @@ private fun TabPreviewCard(
         val pathToDecode = previewPath
         val decoded = withContext(Dispatchers.IO) {
             runCatching {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(previewPath, bounds)
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                    return@runCatching null
-                }
-                // Decode close to display size for a sharp card and keep
-                // RGB_565 so each preview uses half the bitmap memory.
-                var sampleSize = 1
-                while (bounds.outWidth / sampleSize > 420 || bounds.outHeight / sampleSize > 630) {
-                    sampleSize *= 2
-                }
+                // Decode at the captured resolution so the card stays sharp.
+                // The capture itself is small and JPEG-compressed for low memory use.
                 val decodedBitmap = BitmapFactory.decodeFile(
                     pathToDecode,
                     BitmapFactory.Options().apply {
-                        inSampleSize = sampleSize
-                        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
                         inDither = true
                     }
                 ) ?: return@runCatching null
+                if (decodedBitmap.width <= 0 || decodedBitmap.height <= 0) {
+                    decodedBitmap.recycle()
+                    return@runCatching null
+                }
                 decodedBitmap.asImageBitmap().also {
                     MilaTabPreviewBitmapCache.put(pathToDecode, it)
                 }
@@ -4107,7 +4147,7 @@ private fun SettingsScreen(controller: BrowserController) {
         listOf(
             "Appearance" to listOf(
                 "theme mode system light dark amoled oled black",
-                "dynamic palette mila palette accent strength",
+                "dynamic palette mila palette accent strength soft ui soft surfaces rounded borders",
                 "interface density action labels icon size corner style",
                 "floating toolbar toolbar placement hide toolbar while scrolling address label toolbar size visible toolbar actions back button home button tabs button reload button website icon",
                 "app animations reduce page blur restore appearance browser layout defaults"
@@ -4708,6 +4748,13 @@ private fun AppearanceSettingsContent(controller: BrowserController) {
             controller.dynamicPalette,
             onChange = controller::updateDynamicPalette,
             helpText = "Dynamic palette remains available in every theme. In AMOLED mode, the main backdrop stays pure black while elevated surfaces and controls can carry a subtle palette tint."
+        )
+        SettingSwitch(
+            "Soft UI",
+            "Use softer surfaces, lighter borders and rounder corners across the app.",
+            controller.softUiEnabled,
+            onChange = controller::updateSoftUiEnabled,
+            helpText = "Blends app surfaces toward a soft tint and softens outlines and corners. AMOLED keeps its true black backdrop."
         )
 
         SectionTitle("Mila palette & accent")
@@ -6503,17 +6550,6 @@ private fun DownloadsScreen(controller: BrowserController) {
                                     }
                                 }
                             }
-                            if (item.status == "Complete") {
-                                IconButton(onClick = { controller.openDownload(item) }, modifier = Modifier.size(MilaTokens.Space.dp40)) {
-                                    MilaIconOrb(
-                                        Icons.Default.OpenInBrowser,
-                                        tint = downloadProfileAccent,
-                                        size = MilaTokens.Space.dp29,
-                                        iconSize = MilaTokens.Space.dp15,
-                                        contentDescription = "Open file"
-                                    )
-                                }
-                            }
                             if (controller.canPauseDownload(item)) {
                                 IconButton(onClick = { controller.pauseDownload(item) }, modifier = Modifier.size(MilaTokens.Space.dp40)) {
                                     MilaIconOrb(
@@ -7279,7 +7315,19 @@ private fun ProfileMoreToolsContent(
             }
         }
 
-        MilaAnimatedVisibility(visible = expandedGroup.isNotBlank()) {
+        MilaAnimatedVisibility(
+            visible = expandedGroup.isNotBlank(),
+            enter = fadeIn(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                expandVertically(
+                    tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
+                    expandFrom = Alignment.Top
+                ),
+            exit = fadeOut(tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing)) +
+                shrinkVertically(
+                    tween(MilaTokens.Motion.transition, easing = FastOutSlowInEasing),
+                    shrinkTowards = Alignment.Top
+                )
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = milaCorner(MilaTokens.Space.dp15),
@@ -8698,17 +8746,9 @@ private fun SharedSheetContent(
         targetState = sheetContent,
         transitionSpec = {
             if (animationsEnabled) {
-                val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(150)
-                (fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) +
-                    slideInVertically(
-                        animationSpec = tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing),
-                        initialOffsetY = { height -> height / 22 }
-                    ) togetherWith
-                    fadeOut(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) +
-                    slideOutVertically(
-                        animationSpec = tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing),
-                        targetOffsetY = { height -> -height / 26 }
-                    ))
+                val fadeMillis = MilaTokens.Motion.transition.coerceAtMost(120)
+                (fadeIn(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)) togetherWith
+                    fadeOut(tween(durationMillis = fadeMillis, easing = FastOutSlowInEasing)))
                     .using(sizeTransform = null)
             } else {
                 (EnterTransition.None togetherWith ExitTransition.None).using(sizeTransform = null)
