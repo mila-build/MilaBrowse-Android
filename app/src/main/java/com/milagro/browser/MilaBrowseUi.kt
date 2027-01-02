@@ -2064,7 +2064,7 @@ private fun TopBrowserToolbarHost(
     val hidden = controller.hideToolbarOnScroll && controller.isToolbarHiddenByScroll &&
         !editingAddress && controller.sheet == MilaSheet.NONE
     // Hide with a light vertical collapse so the WebView viewport settles smoothly.
-    AnimatedVisibility(
+    MilaAnimatedVisibility(
         visible = !hidden,
         enter = fadeIn(tween(160, easing = FastOutSlowInEasing)) +
             expandVertically(tween(180, easing = FastOutSlowInEasing), expandFrom = Alignment.Top),
