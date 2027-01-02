@@ -398,8 +398,17 @@ private fun MilaAnimatedVisibility(
 /** Only move content for a keyboard that is actually visible. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Modifier.milaImePadding(): Modifier =
-    if (WindowInsets.isImeVisible) this.imePadding() else this
+private fun Modifier.milaImePadding(): Modifier {
+    val context = LocalContext.current
+    val activity = context as? ComponentActivity
+    // Only Mila Browse's own window may claim the IME inset. A keyboard opened
+    // for a floating app, or a website input, must not resize Mila's layout.
+    val milaOwnsKeyboard = WindowInsets.isImeVisible &&
+        activity != null &&
+        activity.hasWindowFocus() &&
+        activity.currentFocus != null
+    return if (milaOwnsKeyboard) this.imePadding() else this
+}
 
 /**
  * Regular Material action glyphs stay crisp and neutral. The profile/group
@@ -2217,7 +2226,6 @@ private fun AddressToolbar(
     LaunchedEffect(editingAddress, tab.id) {
         if (editingAddress) {
             addressEditRequestPending = false
-            withFrameNanos { }
             if (latestEditingAddress.value && addressInput.isAttachedToWindow) {
                 addressInput.requestFocus()
                 if (addressSelectAllPending) {
@@ -2274,7 +2282,9 @@ private fun AddressToolbar(
             addressSelectAllPending = true
             addressInput.setText(tab.url.takeUnless { it == "about:blank" }.orEmpty())
             addressInput.setSelection(0, addressInput.text.length)
-            if (addressInput.isAttachedToWindow) addressInput.requestFocus()
+            if (addressInput.isAttachedToWindow) {
+                addressInput.requestFocus()
+            }
             onEditingAddressChange(true)
         }
     }
@@ -4696,6 +4706,54 @@ private fun SettingsScreen(controller: BrowserController) {
                                                 )
                                             }.onFailure { controller.notifyToast("No email app is available") }
                                         }
+                                    }
+                                    Text(
+                                        "Solana",
+                                        fontSize = MilaTokens.Type.label,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        "Send SOL or any Solana token to this address:",
+                                        fontSize = MilaTokens.Type.label,
+                                        lineHeight = MilaTokens.Type.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Surface(
+                                        shape = milaCorner(MilaTokens.Space.dp14),
+                                        color = LocalMilaProfileAccent.current.copy(alpha = 0.10f),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            MilaTokens.Space.dp0_7,
+                                            LocalMilaProfileAccent.current.copy(alpha = 0.30f)
+                                        )
+                                    ) {
+                                        SelectionContainer {
+                                            Text(
+                                                "8QbuR28G8BvsXm7E4kKpd6idgte6UJ6M9EMSPPVrKgd3",
+                                                modifier = Modifier.fillMaxWidth().padding(MilaTokens.Space.dp10),
+                                                fontSize = MilaTokens.Type.label,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                    MilaPillAction(
+                                        label = "Copy Solana address",
+                                        accent = LocalMilaProfileAccent.current,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        height = MilaTokens.Space.dp36,
+                                        maxWidth = null,
+                                        leadingContent = {
+                                            MilaIconOrb(
+                                                Icons.Default.ContentCopy,
+                                                tint = LocalMilaProfileAccent.current,
+                                                size = MilaTokens.Space.dp22,
+                                                iconSize = MilaTokens.Space.dp12
+                                            )
+                                        }
+                                    ) {
+                                        val clipboard = donateContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Solana address", "8QbuR28G8BvsXm7E4kKpd6idgte6UJ6M9EMSPPVrKgd3"))
+                                        controller.notifyToast("Solana address copied")
                                     }
                                     Text(
                                         "Other ways",
